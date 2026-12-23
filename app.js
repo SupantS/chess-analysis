@@ -928,6 +928,12 @@
       if (opt.coach && n) {
         await coach(g, n - 1);
         if (!ok()) return;
+        // the engine failed: wait for Try again
+        if (g.fail) {
+          g.busy = false;
+          draw();
+          return;
+        }
       }
       const r = await Engine.analyse(
         fen,

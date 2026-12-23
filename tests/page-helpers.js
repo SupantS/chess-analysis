@@ -31,7 +31,15 @@
   T.hash = hash;
   T.seed = () => {};
   const tracked = new Set();
-  if (!window.__REAL_ENGINE) fakeEngine();
+  if (window.__REAL_ENGINE) {
+    // the real engine, but tests can reach the worker
+    window.Worker = class extends Worker {
+      constructor(url) {
+        super(url);
+        T.workers.push(this);
+      }
+    };
+  } else fakeEngine();
 
   function fakeEngine() {
     // ---- fixed randomness and fast timers (long timers keep their length) ----
@@ -41,8 +49,23 @@
       seed = (seed * 48271) % 2147483647;
       return seed / 2147483647;
     };
+    // Long timers can be fired at once: T.expire(16000) runs every timer of 15 to 16 seconds
+    const longTimers = new Map();
+    T.expire = async (max) => {
+      const due = [...longTimers].filter(([, t]) => t.ms >= 15000 && t.ms <= max);
+      for (const [id, t] of due) {
+        window.clearTimeout(id);
+        t.fn();
+      }
+      await T.settle();
+      return due.map(([, t]) => t.ms);
+    };
     window.setTimeout = (fn, ms = 0, ...args) => {
-      if (ms >= 3000) return realTimeout(fn, ms, ...args);
+      if (ms >= 3000) {
+        const id = realTimeout(fn, ms, ...args);
+        longTimers.set(id, { fn, ms });
+        return id;
+      }
       const id = realTimeout(() => {
         tracked.delete(id);
         fn(...args);
@@ -53,6 +76,7 @@
     const realClear = window.clearTimeout.bind(window);
     window.clearTimeout = (id) => {
       tracked.delete(id);
+      longTimers.delete(id);
       realClear(id);
     };
 
@@ -110,7 +134,9 @@
         this.opt = {};
         T.workers.push(this);
       }
-      terminate() {}
+      terminate() {
+        this.terminated = true;
+      }
       send(data) {
         this.onmessage?.({ data });
       }

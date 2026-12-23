@@ -5,14 +5,18 @@ ChessApp.engine = (() => {
   const SCRIPT_URL = 'engine/stockfish.js';
   const WASM_URL = 'engine/stockfish.wasm';
   const START_TIMEOUT = 25000;
+  // How long Stockfish may stay silent after its thinking time before it is restarted
+  const GRACE_PERIOD = 15000;
   // A forced mate is stored as a score of ±(MATE - number of moves)
   const MATE = 100000;
   const INFO_LINE = / depth (\d+) .*multipv \d+ score (cp|mate) (-?\d+)( \w+bound)?.* pv (.+)/;
 
   let ready = null; // promise of a running engine, or null when it has to be loaded
   let worker = null;
-  let onLine = null; // receives the output of the running analysis
+  let wasmUrl = null; // the downloaded engine, kept so that a restart needs no new download
+  let running = null; // the analysis in progress: {onLine, fail}
   let queue = Promise.resolve(); // analyses run one after another
+  let restarts = 0; // analyses that were already waiting when the engine failed are given up
 
   // ---------- loading ----------
 
@@ -66,17 +70,33 @@ ChessApp.engine = (() => {
   }
 
   async function start(onProgress) {
-    const wasm = await fetchWasm(onProgress);
+    let started;
     try {
-      worker = await startWorker(SCRIPT_URL + '#' + encodeURIComponent(wasm));
-    } catch {
-      worker = await startWorker(SCRIPT_URL);
+      wasmUrl ??= await fetchWasm(onProgress);
+      started = await startWorker(SCRIPT_URL + '#' + encodeURIComponent(wasmUrl)).catch(() =>
+        startWorker(SCRIPT_URL),
+      );
+    } catch (error) {
+      wasmUrl = null;
+      throw error;
     }
-    worker.onmessage = (event) => onLine?.(String(event.data));
-    worker.onerror = () => {
-      ready = null;
-      onLine?.('bestmove (none)');
+    started.onmessage = (event) => running?.onLine(String(event.data));
+    started.onerror = () => {
+      const analysis = running;
+      discardWorker();
+      analysis?.fail(Error('Stockfish crashed'));
     };
+    worker = started;
+  }
+
+  // Ends the worker for good. Its handlers are removed first, so a late answer cannot reach a newer analysis.
+  function discardWorker() {
+    if (worker) {
+      worker.onmessage = worker.onerror = null;
+      worker.terminate();
+    }
+    worker = ready = running = null;
+    restarts++;
   }
 
   // Loads the engine once; later calls return the same promise. After a failure the next call tries again.
@@ -117,18 +137,30 @@ ChessApp.engine = (() => {
   }
 
   function runAnalysis(fen, ms, multi, limit) {
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       const sign = fen.split(' ')[1] === 'w' ? 1 : -1;
       const infos = [];
-      onLine = (line) => {
-        const info = readInfo(line, sign);
-        if (info) infos.push(info);
-        if (line.startsWith('bestmove')) {
-          onLine = null;
-          const result = pickBest(infos, multi, sign);
-          result.move = line.split(' ')[1];
-          resolve(result);
-        }
+      const timer = setTimeout(() => {
+        discardWorker();
+        load().catch(() => {}); // get a new engine ready; a failure shows up in the next analysis
+        reject(Error('Stockfish did not answer in time'));
+      }, ms + GRACE_PERIOD);
+      running = {
+        onLine(line) {
+          const info = readInfo(line, sign);
+          if (info) infos.push(info);
+          if (line.startsWith('bestmove')) {
+            clearTimeout(timer);
+            running = null;
+            const result = pickBest(infos, multi, sign);
+            result.move = line.split(' ')[1];
+            resolve(result);
+          }
+        },
+        fail(error) {
+          clearTimeout(timer);
+          reject(error);
+        },
       };
       worker.postMessage('setoption name MultiPV value ' + multi);
       worker.postMessage('position fen ' + fen);
@@ -142,15 +174,27 @@ ChessApp.engine = (() => {
   // multi: how many moves to return. isWanted: checked when the turn comes; if false the result is [].
   // limit: {elo} plays at that rating, {depth} stops at a depth instead of a time.
   // The move Stockfish chose is on result.move.
+  // Rejects if the engine crashes or stays silent; it is then restarted, and calling again works.
   function analyse(fen, ms, multi, isWanted = () => true, limit = {}) {
-    const run = queue.then(() => (isWanted() ? runAnalysis(fen, ms, multi, limit) : []));
+    const restartsBefore = restarts;
+    const run = queue.then(async () => {
+      if (!isWanted()) return [];
+      if (restarts !== restartsBefore) throw Error('Stockfish was restarted');
+      if (!worker) await load();
+      try {
+        return await runAnalysis(fen, ms, multi, limit);
+      } catch (error) {
+        if (!isWanted()) return []; // nobody is waiting for this result any more
+        throw error;
+      }
+    });
     queue = run.catch(() => {});
     return run;
   }
 
   // Ends the running analysis early; it still returns what it has found
   function stop() {
-    if (onLine) worker?.postMessage('stop');
+    if (running) worker?.postMessage('stop');
   }
 
   return { load, analyse, stop };

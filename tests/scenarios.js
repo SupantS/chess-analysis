@@ -654,6 +654,125 @@ module.exports = {
       }
     },
   },
+  'engine-silent-in-game': {
+    async run(p) {
+      await p.open();
+      await p.click('#pstart');
+      await p.move('e2e4');
+      await p.run(async () => {
+        __T.old = __T.workers.at(-1);
+        __T.handler = __T.old.onmessage;
+        __T.old.dead = true;
+      });
+      await p.move('d2d4');
+      await p.snap('waiting');
+      p.note('limits that ran out', await p.run(() => __T.expire(24000)));
+      await p.snap('message and Try again');
+      p.note(
+        'workers',
+        await p.run(() => ({
+          made: __T.workers.length,
+          oldTerminated: __T.old.terminated,
+          oldDetached: __T.old.onmessage === null,
+        })),
+      );
+      await p.click('#pretry');
+      await p.snap('game goes on');
+      await p.run(async () => {
+        for (const s of ['info depth 30 multipv 1 score cp 999 pv a2a4', 'bestmove a2a4']) {
+          __T.old.send(s);
+          __T.handler({ data: s });
+        }
+        await __T.settle();
+      });
+      await p.snap('late answer ignored');
+      await p.move('g1f3');
+      await p.snap('next move');
+
+      await p.click('#presign');
+      await p.click('#presign');
+      await p.click('#c-yes');
+      await p.snap('review after the restart');
+    },
+  },
+  'engine-silent-late-answer': {
+    async run(p) {
+      // the old engine answers while the new one is thinking
+      await p.open();
+      await p.click('#pstart');
+      await p.move('e2e4');
+      await p.run(() => {
+        __T.old = __T.workers.at(-1);
+        __T.handler = __T.old.onmessage;
+        __T.old.dead = true;
+      });
+      await p.move('d2d4');
+      await p.run(() => __T.expire(24000));
+      await p.run(async () => {
+        __T.hold = true;
+        document.querySelector('#pretry').click();
+        await __T.sleep(30);
+        __T.old.send('bestmove a2a4');
+        await __T.sleep(20);
+      });
+      await p.snap('still thinking');
+      await p.run(async () => {
+        __T.hold = false;
+        __T.workers.at(-1).postMessage('stop');
+        await __T.settle();
+      });
+      await p.snap('answered by the new engine');
+    },
+  },
+  'engine-silent-in-review': {
+    async run(p) {
+      await p.open();
+      await review(p, OPERA);
+      await p.click('#rvnew');
+      await p.run(() => {
+        __T.workers.at(-1).dead = true;
+      });
+      await p.click('#spd');
+      await p.click('#rvpgn');
+      await p.snap('waiting');
+      await p.run(() => __T.expire(24000));
+      await p.snap('message');
+      await p.click('#rvpgn');
+      await p.snap('reviewed after the restart');
+    },
+  },
+  'engine-silent-in-explore': {
+    async run(p) {
+      await p.open('#sicilian');
+      await p.click('[data-tab=white]');
+      await p.move('h2h4');
+      await p.click('#wnew');
+      await p.run(() => {
+        __T.workers.at(-1).dead = true;
+      });
+      await p.move('h2h4');
+      await p.run(() => __T.expire(24000));
+      await p.snap('message');
+      await p.click('#wretry');
+      await p.snap('answered after the restart');
+    },
+  },
+  'engine-silent-then-leave': {
+    async run(p) {
+      await p.open();
+      await p.click('#pstart');
+      await p.move('e2e4');
+      await p.run(() => {
+        __T.workers.at(-1).dead = true;
+      });
+      await p.move('d2d4');
+      await p.go('openings');
+      await p.run(() => __T.expire(24000));
+      await p.snap('no message in another section');
+      await p.go('play');
+      await p.snap('game goes on by itself');
+    },
+  },
   'review-cancelled': {
     async run(p) {
       await p.open();
