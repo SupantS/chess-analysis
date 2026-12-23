@@ -91,29 +91,71 @@ async function silentEngine(page) {
   return out;
 }
 
+// The internet connection fails during the download of the real engine, then comes back
+const brokenDownload = (kind) =>
+  async function (page, control) {
+    const out = [];
+    control.download = kind;
+    await page.press('#pstart');
+    await page.play('e2', 'e4');
+    out.push(
+      `Download (${kind}): message shown after ` +
+        (await page.until(
+          'message',
+          () =>
+            !!document.querySelector('#pretry') &&
+            !document.querySelector('#say').innerText.includes('Loading'),
+        )),
+    );
+    out.push(
+      '  ' + (await page.run(() => document.querySelector('#say').innerText.replace(/\n/g, ' '))),
+    );
+    const made = () => page.run(() => __T.workers.length);
+    if (control.downloads !== 1 || (await made()) !== 0)
+      throw Error(`${control.downloads} downloads, ${await made()} workers before Try again`);
+    control.download = '';
+    await page.press('#pretry');
+    out.push(
+      'Try again: loaded and replied after ' +
+        (await page.until('reply', replied)) +
+        ', workers: ' +
+        (await page.run(() => __T.workers.length)),
+    );
+    if (control.downloads !== 2 || (await made()) !== 1)
+      throw Error(`${control.downloads} downloads, ${await made()} workers after Try again`);
+    return out;
+  };
+
 (async () => {
-  const server = await serve(root);
   const browser = await launch();
-  const base = `http://127.0.0.1:${server.address().port}/index.html`;
+  const servers = [];
   let failed = false;
   await Promise.all(
     [
       [normalUse, 0],
       [silentEngine, 3],
-    ].map(async ([test, expectedErrors]) => {
-      const page = await openPage(browser, base);
+      [brokenDownload('drop'), 4, 'droppedDownload'],
+      [brokenDownload('stall'), 4, 'stalledDownload'],
+    ].map(async ([test, expectedErrors, name = test.name]) => {
+      const control = {};
+      const server = await serve(root, control);
+      servers.push(server);
+      const page = await openPage(browser, `http://127.0.0.1:${server.address().port}/index.html`);
       try {
-        console.log((await test(page)).join('\n'));
+        console.log((await test(page, control)).join('\n'));
         const errors = await page.run(() => __T.errors);
-        console.log(`${test.name}: ${errors.length} logged errors ${errors.join('; ')}\n`);
+        console.log(`${name}: ${errors.length} logged errors ${errors.join('; ')}\n`);
         if (errors.length > expectedErrors) failed = true;
       } catch (e) {
-        console.log(`FAIL ${test.name}: ${e.message}`);
+        console.log(`FAIL ${name}: ${e.message}`);
         failed = true;
       }
     }),
   );
   await browser.close();
-  server.close();
+  for (const server of servers) {
+    server.closeAllConnections();
+    server.close();
+  }
   process.exit(failed ? 1 : 0);
 })();

@@ -142,6 +142,8 @@
         if (T.fail === 'worker') throw Error('blocked for the test');
         this.opt = {};
         T.workers.push(this);
+        const running = T.workers.filter((w) => !w.terminated).length;
+        T.mostWorkers = Math.max(T.mostWorkers || 0, running);
       }
       terminate() {
         this.terminated = true;
@@ -152,7 +154,10 @@
       postMessage(text) {
         if (this.dead) return; // a crashed worker never answers
         T.log.push(text);
-        if (text === 'uci') realTimeout(() => this.send('uciok'), 0);
+        if (text === 'uci' && T.fail === 'start') {
+          T.loading = false;
+          realTimeout(() => this.onerror?.({ message: 'could not start' }), 0);
+        } else if (text === 'uci') realTimeout(() => this.send('uciok'), 0);
         else if (text === 'isready')
           realTimeout(() => {
             T.loading = false;
@@ -192,10 +197,20 @@
       }
     };
     const realFetch = window.fetch.bind(window);
-    window.fetch = async (url, ...rest) => {
-      if (!String(url).endsWith('stockfish.wasm')) return realFetch(url, ...rest);
+    window.fetch = async (url, options, ...rest) => {
+      if (!String(url).endsWith('stockfish.wasm')) return realFetch(url, options, ...rest);
       T.log.push('fetch ' + url);
       if (T.fail === 'fetch') throw Error('no network for the test');
+      // half of the file arrives, then nothing more, without any error
+      if (T.fail === 'stalls')
+        return new Response(
+          new ReadableStream({
+            start(c) {
+              c.enqueue(new Uint8Array(3647706));
+              options.signal.addEventListener('abort', () => c.error(options.signal.reason));
+            },
+          }),
+        );
       if (T.fail === 'halfway')
         return new Response(
           new ReadableStream({

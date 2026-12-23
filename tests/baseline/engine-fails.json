@@ -12,7 +12,7 @@
    "name": "You vs Knight",
    "goal": "Casual",
    "tabs": "",
-   "say": "<div class=\"ava\"><svg p 1l9grb2></div><div class=\"bub bad\"><b><span>Stockfish is not available</span></b>Stockfish could not load or finish. Please try again.</div>",
+   "say": "<div class=\"ava\"><svg p 1l9grb2></div><div class=\"bub bad\"><b><span>Stockfish is not available</span></b>The chess engine could not be loaded. Check your internet connection and try again.</div>",
    "extra": "<div><label class=\"sw\"><span>Coach<small>Explains every move as you play</small></span><input type=\"checkbox\" role=\"switch\" id=\"o-coach\" checked=\"\"></label><label class=\"sw\"><span>Evaluation bar<small>Shows who is ahead</small></span><input type=\"checkbox\" role=\"switch\" id=\"o-bar\" checked=\"\"></label></div>",
    "moves": "<div><span>1.</span><button data-p=\"1\" class=\"on\">e4</button></div>",
    "nav": "<button class=\"b i\" id=\"xfirst\" aria-label=\"First move\" title=\"First move\"><svg ic 168g9t4></button><button class=\"b i\" id=\"xprev\" aria-label=\"Back\" title=\"Back\"><svg ic mnz3nu></button><button class=\"b i\" id=\"xnext\" aria-label=\"Forward\" title=\"Forward\" disabled=\"\"><svg ic 1em206r></button><button class=\"b i\" id=\"xlast\" aria-label=\"Last move\" title=\"Last move\" disabled=\"\"><svg ic 1tvd014></button><button class=\"b i\" id=\"xflip\" aria-label=\"Flip board\" title=\"Flip board\"><svg ic semxgp></button><button class=\"b go\" id=\"pretry\">Try again</button><button class=\"b \" id=\"phint\" disabled=\"\">Hint</button><button class=\"b \" id=\"pundo\">Take back</button><button class=\"b \" id=\"presign\">Resign</button>",

@@ -12,7 +12,8 @@ const TYPES = {
 };
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
-function serve(root) {
+// control.download: 'drop' cuts the connection in the middle of the engine, 'stall' just stops sending
+function serve(root, control = {}) {
   const server = http.createServer((req, res) => {
     const file = path.join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname));
     if (
@@ -22,6 +23,12 @@ function serve(root) {
     )
       return res.writeHead(404).end();
     res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'text/plain' });
+    if (file.endsWith('.wasm')) control.downloads = (control.downloads || 0) + 1;
+    if (control.download && file.endsWith('.wasm')) {
+      const half = fs.readFileSync(file).subarray(0, fs.statSync(file).size / 2);
+      res.write(half, () => control.download === 'drop' && setTimeout(() => res.destroy(), 200));
+      return;
+    }
     fs.createReadStream(file).pipe(res);
   });
   return new Promise((done) => server.listen(0, '127.0.0.1', () => done(server)));

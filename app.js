@@ -216,10 +216,14 @@
   };
 
   // ---------- starting analysis ----------
-  const broken = () =>
-    location.protocol === 'file:'
-      ? 'Browsers block the engine when the file is opened directly. Open it with start.bat or use the link.'
+  // What to tell the user when the engine failed
+  function broken(error) {
+    if (location.protocol === 'file:')
+      return 'Browsers block the engine when the file is opened directly. Open it with start.bat or use the link.';
+    return error.name === 'EngineLoadError'
+      ? 'The chess engine could not be loaded. Check your internet connection and try again.'
       : 'Stockfish could not load or finish. Please try again.';
+  }
   const loadingText = () => {
     const percent = analysis.loadingPercent();
     return percent === null ? '' : `Loading Stockfish ${percent}% (7 MB, first time only)`;
@@ -257,7 +261,7 @@
       if (isShown(g)) refresh();
     } catch (x) {
       console.error(x);
-      state.setGameError(g, broken());
+      state.setGameError(g, broken(x));
       if (isShown(g)) refresh();
     }
   }
@@ -278,7 +282,7 @@
         if (isWaiting) return;
         console.error(e);
         if (state.play !== g || g.fail) return;
-        state.setGameError(g, broken());
+        state.setGameError(g, broken(e));
         if (state.mode === 'play') refresh();
       });
   }
@@ -830,7 +834,7 @@
       console.error(e);
       if (ok()) {
         state.setThinking(g, false);
-        state.setGameError(g, broken());
+        state.setGameError(g, broken(e));
         refresh();
       }
     }
@@ -1090,7 +1094,7 @@
     } catch (e) {
       console.error(e);
       if (!live()) return;
-      state.failReview(me, broken());
+      state.failReview(me, broken(e));
       if (me.from) {
         backToGame();
         state.openCard();
@@ -1157,7 +1161,7 @@
       } catch (x) {
         console.error(x);
         if (!live()) return;
-        tell('Could not check this move', broken(), true);
+        tell('Could not check this move', broken(x), true);
       }
       state.updateRetry(t, { wait: false });
     }
@@ -1493,7 +1497,7 @@
       if (!live()) return;
       state.updateExplore(g, {
         wait: null,
-        fail: broken() + ' You can also take back and play a course move.',
+        fail: broken(e) + ' You can also take back and play a course move.',
       });
       refresh();
     }
@@ -1820,7 +1824,7 @@
         }
       } catch (e) {
         console.error(e);
-        state.setGameError(g, broken());
+        state.setGameError(g, broken(e));
         refresh();
       }
     },

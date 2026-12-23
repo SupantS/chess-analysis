@@ -22,6 +22,13 @@ const review = async (page, text) => {
   await page.click('#rvpgn');
 };
 
+// Workers made so far, and how many of them are still running
+const countWorkers = () => ({
+  made: __T.workers.length,
+  running: __T.workers.filter((w) => !w.terminated).length,
+  mostAtOnce: __T.mostWorkers || 0,
+});
+
 module.exports = {
   'play-setup': {
     async run(p) {
@@ -685,6 +692,19 @@ module.exports = {
       await p.snap('try again works');
     },
   },
+  'engine-loads': {
+    async run(p) {
+      await p.open();
+      await p.click('#pstart');
+      await p.move('e2e4');
+      await p.snap('no message, the computer replied');
+      p.note('workers', await p.run(countWorkers));
+      await p.move('d2d4');
+      await p.go('review');
+      await p.go('play');
+      p.note('workers later', await p.run(countWorkers));
+    },
+  },
   'engine-download-breaks': {
     async run(p) {
       await p.open();
@@ -694,7 +714,104 @@ module.exports = {
       await p.click('#pstart');
       await p.move('e2e4');
       await p.run(() => __T.sleep(60));
-      await p.snap('stuck on the loading text (known issue)');
+      await p.settle();
+      await p.snap('message and Try again instead of 50%');
+      p.note('workers', await p.run(countWorkers));
+      await p.click('#pretry');
+      await p.run(() => __T.sleep(60));
+      await p.settle();
+      await p.snap('still no internet: message again');
+      await p.run(() => {
+        __T.fail = '';
+        const b = document.querySelector('#pretry');
+        b.click();
+        b.click();
+      });
+      await p.settle();
+      await p.snap('Try again loaded it, the computer replied');
+      p.note('workers', await p.run(countWorkers));
+      await p.move('d2d4');
+      await p.snap('game goes on');
+      await p.click('#presign');
+      await p.click('#presign');
+      await p.click('#c-yes');
+      await p.snap('review works');
+    },
+  },
+  'engine-download-stalls': {
+    async run(p) {
+      await p.open();
+      await p.run(() => {
+        __T.fail = 'stalls';
+      });
+      await p.click('#pstart');
+      await p.move('e2e4');
+      await p.snap('waiting at 50%');
+      p.note('limits that ran out', await p.run(() => __T.expire(24000)));
+      await p.snap('message and Try again');
+      await p.run(() => {
+        __T.fail = '';
+      });
+      await p.click('#pretry');
+      await p.snap('loaded');
+      p.note('workers', await p.run(countWorkers));
+    },
+  },
+  'engine-does-not-start': {
+    async run(p) {
+      await p.open();
+      await p.run(() => {
+        __T.fail = 'start';
+      });
+      await p.click('#pstart');
+      p.note('workers after Start', await p.run(countWorkers));
+      await p.move('e2e4');
+      await p.snap('message and Try again');
+      p.note('workers', await p.run(countWorkers));
+      await p.run(() => {
+        __T.fail = '';
+      });
+      await p.click('#pretry');
+      await p.snap('loaded');
+      p.note('workers', await p.run(countWorkers));
+    },
+  },
+  'engine-download-breaks-elsewhere': {
+    async run(p) {
+      const lost = async () => {
+        await p.run(() => __T.sleep(60));
+        await p.settle();
+      };
+      await p.open();
+      await p.run(() => {
+        __T.fail = 'halfway';
+      });
+      await review(p, OPERA);
+      await lost();
+      await p.snap('review page');
+      await p.go('sicilian');
+      await p.click('[data-tab=white]');
+      await p.move('h2h4');
+      await lost();
+      await p.snap('explore');
+      await p.go('play');
+      await p.click('[data-tab=both]');
+      await p.click('#o-coach');
+      await p.click('#o-bar');
+      await p.click('#pstart');
+      await p.move(MATE);
+      await p.click('#c-yes');
+      await lost();
+      await p.snap('review of a finished game');
+      await p.run(() => {
+        __T.fail = '';
+      });
+      await p.click('#c-yes');
+      await p.snap('Try again on the card');
+      await p.click('#s-review');
+      await p.click('#rvpgn');
+      await p.snap('Start review again');
+      p.note('workers', await p.run(countWorkers));
     },
   },
   'engine-fails-elsewhere': {

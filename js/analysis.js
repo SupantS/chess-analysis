@@ -24,14 +24,17 @@ ChessApp.analysis = (() => {
 
   // Loads the engine if needed and reports progress in steps of 5%
   async function prepare() {
-    await engine.load((bytes) => {
-      const now = Math.min(100, Math.round((bytes / ENGINE_BYTES) * 100));
-      if (now !== percent && now % 5 === 0) {
-        percent = now;
-        onProgress();
-      }
-    });
-    percent = null;
+    try {
+      await engine.load((bytes) => {
+        const now = Math.min(100, Math.round((bytes / ENGINE_BYTES) * 100));
+        if (now !== percent && now % 5 === 0) {
+          percent = now;
+          onProgress();
+        }
+      });
+    } finally {
+      percent = null; // also after a failure, so that the page can show the error
+    }
   }
 
   // The two best moves in a position. Resolves to null if the work was cancelled.

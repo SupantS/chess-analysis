@@ -5,6 +5,8 @@ ChessApp.engine = (() => {
   const SCRIPT_URL = 'engine/stockfish.js';
   const WASM_URL = 'engine/stockfish.wasm';
   const START_TIMEOUT = 25000;
+  // How long the download may receive nothing before it counts as failed. A slow download is fine.
+  const DOWNLOAD_SILENCE = 20000;
   // How long Stockfish may stay silent after its thinking time before it is restarted
   const GRACE_PERIOD = 15000;
   // A forced mate is stored as a score of ±(MATE - number of moves)
@@ -54,19 +56,31 @@ ChessApp.engine = (() => {
 
   // Downloads the engine in parts so that the page can show progress. onProgress gets the bytes so far.
   async function fetchWasm(onProgress) {
-    const response = await fetch(WASM_URL);
-    if (!response.ok) throw Error('HTTP ' + response.status);
-    const parts = [];
-    let bytes = 0;
-    const reader = response.body.getReader();
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      parts.push(value);
-      bytes += value.length;
-      onProgress?.(bytes);
+    const download = new AbortController();
+    let timer;
+    const expectData = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => download.abort(Error('download stopped')), DOWNLOAD_SILENCE);
+    };
+    try {
+      expectData();
+      const response = await fetch(WASM_URL, { signal: download.signal });
+      if (!response.ok) throw Error('HTTP ' + response.status);
+      const parts = [];
+      let bytes = 0;
+      const reader = response.body.getReader();
+      for (;;) {
+        expectData();
+        const { done, value } = await reader.read();
+        if (done) break;
+        parts.push(value);
+        bytes += value.length;
+        onProgress?.(bytes);
+      }
+      return URL.createObjectURL(new Blob(parts, { type: 'application/wasm' }));
+    } finally {
+      clearTimeout(timer);
     }
-    return URL.createObjectURL(new Blob(parts, { type: 'application/wasm' }));
   }
 
   async function start(onProgress) {
@@ -78,7 +92,9 @@ ChessApp.engine = (() => {
       );
     } catch (error) {
       wasmUrl = null;
-      throw error;
+      const failure = Error(error.message, { cause: error });
+      failure.name = 'EngineLoadError'; // lets the page tell this from a failed analysis
+      throw failure;
     }
     started.onmessage = (event) => running?.onLine(String(event.data));
     started.onerror = () => {
