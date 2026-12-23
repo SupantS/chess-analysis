@@ -44,16 +44,16 @@
     o.own = o.lines.filter((l) => l.side === o.side);
     o.book = new Map();
     for (const l of o.lines) {
-      l.o = o;
-      l.m = parse(l);
+      l.opening = o;
+      l.moves = parse(l);
       lessons.push(l);
-      ChessApp.openingBook.addLine(l.m.map((m) => m.san));
+      ChessApp.openingBook.addLine(l.moves.map((m) => m.san));
       // every move the opening teaches in each position, used to mark the quiz
-      l.m.forEach((m, i) => {
+      l.moves.forEach((m, i) => {
         if (m.color !== l.side) return;
         const k = l.side + positionKey(m.before);
-        if (!o.book.has(k)) o.book.set(k, { l, i, ok: new Set() });
-        o.book.get(k).ok.add(m.san);
+        if (!o.book.has(k)) o.book.set(k, { lesson: l, index: i, accepted: new Set() });
+        o.book.get(k).accepted.add(m.san);
       });
     }
   }
@@ -61,8 +61,8 @@
   const trees = new Map(OPENINGS.map((opening) => [opening, new Map()]));
   for (const l of lessons)
     if (l.side === 'b')
-      for (const m of l.m) {
-        const tree = trees.get(l.o);
+      for (const m of l.moves) {
+        const tree = trees.get(l.opening);
         const k = positionKey(m.before);
         if (!tree.has(k)) tree.set(k, new Map());
         const n = tree.get(k);
@@ -177,14 +177,14 @@
       mine = dot(why(e.before, e.uci, prev)),
       lessonText = course.textFor(e),
       best = o.loss ? formatLine(e.before, [o.best], 1) : '';
-    if (o.c === 'book') {
+    if (o.name === 'book') {
       const n = ChessApp.openingBook.findName(path.slice(0, i + 1));
       t.push(n ? n + '.' : '', lessonText || mine);
-    } else if (isBad(o.c)) {
+    } else if (isBad(o.name)) {
       if (!spoil) {
         t.push(mine, 'It is not the best move. Look for a strong reply.');
       } else {
-        if (o.c === 'miss')
+        if (o.name === 'miss')
           t.push('The opponent had just slipped, and this move lets the chance go.');
         t.push(
           colorName(e.color) +
@@ -208,10 +208,10 @@
         );
       }
     } else {
-      if (o.c === 'brilliant')
+      if (o.name === 'brilliant')
         t.push('It lets a piece be taken, yet it is the best move or just as good.');
-      if (o.c === 'great') t.push('Every other move is clearly worse.');
-      if (o.c === 'forced') t.push('The only legal move.');
+      if (o.name === 'great') t.push('Every other move is clearly worse.');
+      if (o.name === 'forced') t.push('The only legal move.');
       t.push(lessonText || mine);
       if (o.loss && best && spoil) t.push('Stockfish slightly prefers ' + best + '.');
     }

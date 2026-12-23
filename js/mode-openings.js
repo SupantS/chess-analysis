@@ -23,7 +23,7 @@ ChessApp.modes.openings = (app) => {
   let timer = 0; // the next move that is played by itself
 
   // The question on the screen, or null
-  const cur = () => (state.mode === 'quiz' ? state.quiz.q[state.quiz.n] : null);
+  const cur = () => (state.mode === 'quiz' ? state.quiz.questions[state.quiz.index] : null);
   // How a random round tells which line to play
   const cue = () => state.lesson.cue || (state.lesson.sys || [state.lesson.name]).join(' › ');
 
@@ -33,26 +33,26 @@ ChessApp.modes.openings = (app) => {
     const { mode, lesson, step } = state;
     const question = cur();
     if (question) {
-      const move = question.l.m[question.i];
-      return state.quiz.ans ? move.fen : move.before;
+      const move = question.lesson.moves[question.index];
+      return state.quiz.answer ? move.fen : move.before;
     }
     if (mode === 'white') return state.explore.path.at(-1)?.fen || START_FEN;
     if (mode === 'op' || mode === 'plans') return state.opening.fen;
     const isLesson = mode === 'learn' || state.isPractising();
-    return isLesson && step ? lesson.m[step - 1].fen : START_FEN;
+    return isLesson && step ? lesson.moves[step - 1].fen : START_FEN;
   }
 
   // The move to find, or just {color: 'w'} in Explore, where every move is allowed
   function target() {
     const { mode, lesson, step, explore } = state;
     const question = cur();
-    if (question) return state.quiz.ans ? null : question.l.m[question.i];
+    if (question) return state.quiz.answer ? null : question.lesson.moves[question.index];
     if (mode === 'white') {
       const game = new Chess(position());
-      const isYourTurn = !explore.opts && !explore.wait && game.turn() === 'w';
+      const isYourTurn = !explore.replies && !explore.wait && game.turn() === 'w';
       return isYourTurn && !game.game_over() ? { color: 'w' } : null;
     }
-    const next = state.isPractising() ? lesson.m[step] : null;
+    const next = state.isPractising() ? lesson.moves[step] : null;
     return next?.color === lesson.side ? next : null;
   }
 
@@ -60,16 +60,16 @@ ChessApp.modes.openings = (app) => {
     const { mode, lesson, step, opening } = state;
     const question = cur();
     if (question) {
-      const { l: asked, i } = question;
-      const last = asked.m[state.quiz.ans ? i : i - 1];
-      return { last, flip: asked.side === 'b', marks: state.quiz.ans ? last.marks : [] };
+      const { lesson: asked, index } = question;
+      const last = asked.moves[state.quiz.answer ? index : index - 1];
+      return { last, flip: asked.side === 'b', marks: state.quiz.answer ? last.marks : [] };
     }
     if (mode === 'white') {
       const last = state.explore.path.at(-1);
       return { last, flip: false, marks: last?.marks };
     }
     const isLesson = mode === 'learn' || state.isPractising();
-    const last = isLesson ? lesson.m[step - 1] : null;
+    const last = isLesson ? lesson.moves[step - 1] : null;
     let flip = false;
     if (mode === 'learn' || mode === 'drill') flip = lesson.side === 'b';
     else if (['mix', 'op', 'plans'].includes(mode)) flip = opening.side === 'b';
@@ -145,15 +145,15 @@ ChessApp.modes.openings = (app) => {
   // ---------- lessons, practice and random rounds ----------
 
   function lessonPanel(last, t) {
-    const end = state.step >= state.lesson.m.length,
+    const end = state.step >= state.lesson.moves.length,
       M = state.mode === 'mix',
       dr = state.isPractising(),
       slips = state.mistakes === 1 ? '1 mistake' : state.mistakes + ' mistakes';
     showHeader(
       M
         ? end
-          ? `Round ${state.round.n}: ${state.lesson.name}`
-          : `Random round ${state.round.n}`
+          ? `Round ${state.round.number}: ${state.lesson.name}`
+          : `Random round ${state.round.number}`
         : state.lesson.name,
       M ? `This round, play: ${cue()}` : state.lesson.goal,
       'op',
@@ -171,7 +171,7 @@ ChessApp.modes.openings = (app) => {
     else if (M && end)
       showMessage(
         state.mistakes ? `Round over, ${slips}` : 'Round over, no mistakes',
-        `Clean rounds: ${state.round.clean} of ${state.round.n}. ` + (last.text || ''),
+        `Clean rounds: ${state.round.clean} of ${state.round.number}. ` + (last.text || ''),
       );
     else if (dr && end)
       showMessage(
@@ -193,7 +193,12 @@ ChessApp.modes.openings = (app) => {
         moveNumber(state.step - 1) + last.san,
         (last.text || (dr ? '' : 'Main-line move.')) + (t ? ' Your move.' : ''),
       );
-    showMoves(dr ? state.lesson.m.slice(0, state.step) : state.lesson.m, state.step, null, dr);
+    showMoves(
+      dr ? state.lesson.moves.slice(0, state.step) : state.lesson.moves,
+      state.step,
+      null,
+      dr,
+    );
     showButtons(
       state.mode === 'learn'
         ? iconButton('xfirst', 'Start over', !state.step) +
@@ -256,7 +261,7 @@ ChessApp.modes.openings = (app) => {
   function auto() {
     clearTimeout(timer);
     if (!state.isPractising()) return;
-    if (state.step >= state.lesson.m.length) {
+    if (state.step >= state.lesson.moves.length) {
       if (!state.mistakes) {
         if (state.mode === 'mix') state.countCleanRound();
         if (!state.learned.has(state.lesson.id)) {
@@ -267,7 +272,7 @@ ChessApp.modes.openings = (app) => {
       }
       return;
     }
-    if (state.lesson.m[state.step].color !== state.lesson.side)
+    if (state.lesson.moves[state.step].color !== state.lesson.side)
       timer = setTimeout(
         () => {
           state.advanceLesson();
@@ -285,7 +290,9 @@ ChessApp.modes.openings = (app) => {
       auto();
       return;
     }
-    const also = state.opening.book.get(state.lesson.side + positionKey(t.before))?.ok.has(r.san);
+    const also = state.opening.book
+      .get(state.lesson.side + positionKey(t.before))
+      ?.accepted.has(r.san);
     if (!also) state.countWrongMove();
     state.setFeedback(
       also
@@ -315,15 +322,15 @@ ChessApp.modes.openings = (app) => {
   function quizPanel() {
     const q = cur();
     showHeader(
-      q ? `Question ${state.quiz.n + 1} of ${state.quiz.q.length}` : 'Quiz result',
+      q ? `Question ${state.quiz.index + 1} of ${state.quiz.questions.length}` : 'Quiz result',
       q
-        ? `You play ${colorName(q.l.side)} in ${q.l.name}`
+        ? `You play ${colorName(q.lesson.side)} in ${q.lesson.name}`
         : `Your best score is ${state.bestScores[state.opening.id] || 0}`,
       'op',
     );
     if (!q) {
       showMessage(
-        `${state.quiz.score} out of ${state.quiz.q.length}`,
+        `${state.quiz.score} out of ${state.quiz.questions.length}`,
         state.quiz.score >= 8
           ? 'Passed. You know the main lines well, so try adding a new one.'
           : 'Practice the lessons you missed, then try again.',
@@ -331,25 +338,28 @@ ChessApp.modes.openings = (app) => {
       showButtons(button('again', 'New quiz', 'go') + button('toop', 'Back to lessons'));
       return;
     }
-    if (state.quiz.ans)
+    if (state.quiz.answer)
       showMessage(
-        state.quiz.right ? `Correct: ${state.quiz.ans}` : `The answer is ${q.l.m[q.i].san}`,
-        (state.quiz.right && state.quiz.ans !== q.l.m[q.i].san
-          ? `This lesson plays ${q.l.m[q.i].san}, but your move is also in the course. `
-          : '') + q.l.m[q.i].text,
-        { bad: !state.quiz.right },
+        state.quiz.isRight
+          ? `Correct: ${state.quiz.answer}`
+          : `The answer is ${q.lesson.moves[q.index].san}`,
+        (state.quiz.isRight && state.quiz.answer !== q.lesson.moves[q.index].san
+          ? `This lesson plays ${q.lesson.moves[q.index].san}, but your move is also in the course. `
+          : '') + q.lesson.moves[q.index].text,
+        { bad: !state.quiz.isRight },
       );
     else
       showMessage(
         'What is the best move?',
-        (q.i ? `Your opponent just played ${moveNumber(q.i - 1)}${q.l.m[q.i - 1].san}. ` : '') +
-          'Play it on the board. You get one try.',
+        (q.index
+          ? `Your opponent just played ${moveNumber(q.index - 1)}${q.lesson.moves[q.index - 1].san}. `
+          : '') + 'Play it on the board. You get one try.',
       );
     showButtons(
-      state.quiz.ans
+      state.quiz.answer
         ? button(
             'qn',
-            state.quiz.n + 1 < state.quiz.q.length ? 'Next question' : 'See result',
+            state.quiz.index + 1 < state.quiz.questions.length ? 'Next question' : 'See result',
             'go big',
           )
         : button('qs', 'Show the answer'),
@@ -376,7 +386,7 @@ ChessApp.modes.openings = (app) => {
 
   function whitePanel(last) {
     const g = state.explore,
-      o = g.opts,
+      o = g.replies,
       n = g.path.length,
       w = g.path[n - 2],
       mine = last?.color === 'w',
@@ -388,9 +398,9 @@ ChessApp.modes.openings = (app) => {
       'hub',
     );
     showTabs(OPTABS(), 'white');
-    const wt = w?.off && w.text ? w.text + '\n' : '',
+    const wt = w?.offCourse && w.text ? w.text + '\n' : '',
       tail =
-        next.length || end || last?.eng || !last
+        next.length || end || last?.fromEngine || !last
           ? ''
           : '\nThat is the end of this course line. Keep playing and Stockfish will answer.';
     if (end) showMessage(moveNumber(n - 1) + last.san + ', ' + low(end), last.text);
@@ -399,7 +409,7 @@ ChessApp.modes.openings = (app) => {
       showMessage(
         `${moveNumber(n - 1)}${last.san}: Black has ${o.length} good answers`,
         (last.text ? last.text + '\n' : '') +
-          (o[0].eng
+          (o[0].fromEngine
             ? 'Stockfish rates these about the same. Which one should Black play?'
             : 'Which line should Black play?'),
       );
@@ -415,7 +425,7 @@ ChessApp.modes.openings = (app) => {
         wt + (last.text || 'Main-line move.') + tail,
       );
     if (o) {
-      const t = o[0].eng ? o.map((m) => m.score) : names(o);
+      const t = o[0].fromEngine ? o.map((m) => m.score) : names(o);
       showContent(
         `<div class="opts">${o.map((m, i) => `<button data-o="${i}"><b>${moveNumber(n)}${m.san}: ${escapeHtml(t[i])}</b>${escapeHtml(m.text)}</button>`).join('')}</div>`,
       );
@@ -441,7 +451,7 @@ ChessApp.modes.openings = (app) => {
       app.refresh();
       return;
     }
-    if (o.length > 1) state.updateExplore(state.explore, { opts: o });
+    if (o.length > 1) state.updateExplore(state.explore, { replies: o });
     else if (o.length)
       timer = setTimeout(() => {
         state.addExploreMove(state.explore, o[0]);
@@ -476,7 +486,7 @@ ChessApp.modes.openings = (app) => {
       if (!res.length) throw Error('no move');
       const loss = was ? was.cp - res[0].cp : 0,
         best = was && formatLine(last.before, was.pv, 1);
-      if (last.off)
+      if (last.offCourse)
         state.setMoveText(
           last,
           (loss >= 50 && was.uci !== last.from + last.to
@@ -496,7 +506,7 @@ ChessApp.modes.openings = (app) => {
             before: last.fen,
             fen: e.fenAfter,
             marks: [],
-            eng: true,
+            fromEngine: true,
             move: e.move,
             score: describeScore(x.cp),
             text:
@@ -507,7 +517,7 @@ ChessApp.modes.openings = (app) => {
         });
       state.updateExplore(g, { wait: null });
       if (o.length > 1) {
-        state.updateExplore(g, { opts: o });
+        state.updateExplore(g, { replies: o });
         state.resetBoard();
       } else state.addExploreMove(g, o[0]);
       app.refresh();
@@ -537,7 +547,7 @@ ChessApp.modes.openings = (app) => {
         fen: g.fen(),
         text: '',
         marks: [],
-        off: true,
+        offCourse: true,
         move: m,
       };
     }

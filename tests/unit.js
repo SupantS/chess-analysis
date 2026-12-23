@@ -48,7 +48,7 @@ function start(localStorage = fakeStorage()) {
   const { state, storage, utils } = scope.ChessApp;
   const lessons = scope.COURSE.flatMap((u) => u.lines).map((l) => ({
     ...l,
-    m: utils.buildPath(
+    moves: utils.buildPath(
       l.pgn
         .replace(/\{[^}]*\}/g, ' ')
         .trim()
@@ -60,9 +60,11 @@ function start(localStorage = fakeStorage()) {
     side: 'b',
     lines: lessons,
     own: lessons.filter((l) => l.side === 'b'),
-    book: new Map(lessons.map((l) => [l.id, { l, i: 5, ok: new Set([l.m[5].san]) }])),
+    book: new Map(
+      lessons.map((l) => [l.id, { lesson: l, index: 5, accepted: new Set([l.moves[5].san]) }]),
+    ),
   };
-  for (const l of lessons) l.o = opening;
+  for (const l of lessons) l.opening = opening;
   state.restore(storage.load(), { opening, lessons, botCount: 6 });
   const play = (...sans) => {
     for (const san of sans) {
@@ -295,7 +297,7 @@ const tests = {
     a.state.setGrading(g.path[0], true);
     a.state.cancelWork();
     assert.equal(g.busy, false);
-    assert.equal(g.path[0].gp, false);
+    assert.equal(g.path[0].isGrading, false);
     a.state.setReviewInput({ text: 'abc', deep: true });
     a.state.startReview({ path: g.path, names: null });
     a.state.cancelWork();
@@ -318,9 +320,9 @@ const tests = {
     const a = start();
     a.state.startQuiz();
     let record = false;
-    while (a.state.quiz.n < a.state.quiz.q.length) {
-      const q = a.state.quiz.q[a.state.quiz.n];
-      a.state.answerQuestion([...q.ok][0]);
+    while (a.state.quiz.index < a.state.quiz.questions.length) {
+      const q = a.state.quiz.questions[a.state.quiz.index];
+      a.state.answerQuestion([...q.accepted][0]);
       record = a.state.nextQuestion();
     }
     assert(record);

@@ -47,26 +47,26 @@ ChessApp.modes.review = (app) => {
 
   // During Retry the user looks for the best move; it is also the hint
   function target() {
-    const { try: retrying, path, at, out } = state.review;
-    if (!retrying || retrying.wait || retrying.ok) return null;
-    const { best } = out.moves[at - 1];
+    const { try: retrying, path, at, result } = state.review;
+    if (!retrying || retrying.wait || retrying.isSolved) return null;
+    const { best } = result.moves[at - 1];
     return { color: path[at - 1].color, from: best.slice(0, 2), to: best.slice(2, 4) };
   }
 
   function view() {
     const shown = shownReview();
     if (!shown) return { last: null, flip: false };
-    const { path, at, flip, out, ev, names, try: retrying } = shown;
+    const { path, at, flip, result, analyses, names, try: retrying } = shown;
     const last = retrying?.last || path[at - (retrying ? 2 : 1)];
     const players = { w: names?.w && { name: names.w }, b: names?.b && { name: names.b } };
     if (shown.stage !== 'done' || retrying) return { last, flip, players };
-    const rated = at ? out.moves[at - 1] : null;
+    const rated = at ? result.moves[at - 1] : null;
     return {
       last,
       flip,
       players,
-      score: ev[at][0],
-      grades: new Map(rated ? [[last.to, rated.c]] : []),
+      score: analyses[at][0],
+      grades: new Map(rated ? [[last.to, rated.name]] : []),
       marks: rated?.loss ? [rated.best.slice(0, 4)] : [],
       markColor: rated ? '#2f7d1f' : undefined,
     };
@@ -75,17 +75,17 @@ ChessApp.modes.review = (app) => {
   // ---------- panel ----------
 
   function graph() {
-    const W = state.review.out.W,
+    const W = state.review.result.chances,
       n = state.review.path.length,
       x = (i) => (i / n) * 100;
     return (
       '<div id="graph"><svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Winning chances over the game; the white area is White"><polygon fill="#fff" points="0,100 ' +
       W.map((w, i) => x(i).toFixed(2) + ',' + (100 - w).toFixed(2)).join(' ') +
       ' 100,100"/><path d="M0 50H100" stroke="#8d8983" stroke-width="1" vector-effect="non-scaling-stroke"/></svg>' +
-      state.review.out.moves
+      state.review.result.moves
         .map((m, i) =>
-          KEYS.includes(m.c)
-            ? `<span class="dot c-${m.c}" style="left:${x(i + 1)}%;top:${Math.max(8, Math.min(92, 100 - W[i + 1]))}%"></span>`
+          KEYS.includes(m.name)
+            ? `<span class="dot c-${m.name}" style="left:${x(i + 1)}%;top:${Math.max(8, Math.min(92, 100 - W[i + 1]))}%"></span>`
             : '',
         )
         .join('') +
@@ -132,7 +132,7 @@ ChessApp.modes.review = (app) => {
       return;
     }
     const i = state.review.at - 1,
-      o = state.review.out.moves[i],
+      o = state.review.result.moves[i],
       t = state.review.try;
     if (t) {
       showMessage(
@@ -140,18 +140,20 @@ ChessApp.modes.review = (app) => {
         t.msg
           ? t.msg[1]
           : 'You play ' + colorName(state.review.path[i].color) + '. Move on the board.',
-        { bad: t.msg?.[2], c: t.ok ? 'best' : '' },
+        { bad: t.msg?.[2], grade: t.isSolved ? 'best' : '' },
       );
       showButtons(
-        t.ok
+        t.isSolved
           ? button('rvkey', 'Next key moment') + button('rvshow', 'Back to review', 'go')
           : button('hint', 'Hint', '', t.wait) + button('rvshow', 'Show the answer'),
       );
       return;
     }
-    const a = state.review.out.acc,
+    const a = state.review.result.accuracy,
       f = (x) => (x === null ? '-' : x.toFixed(1)),
-      more = state.review.out.moves.some((x, j) => j >= state.review.at && KEYS.includes(x.c)),
+      more = state.review.result.moves.some(
+        (x, j) => j >= state.review.at && KEYS.includes(x.name),
+      ),
       ctl =
         iconButton('xfirst', 'First move', !state.review.at) +
         iconButton('xprev', 'Back', !state.review.at) +
@@ -159,13 +161,14 @@ ChessApp.modes.review = (app) => {
         iconButton('xlast', 'Last move', state.review.at >= m) +
         iconButton('xflip', 'Flip board');
     if (!state.review.at) {
-      const worst = state.review.out.moves.reduce(
-          (b, x, j) => (x.loss > (b < 0 ? 9.99 : state.review.out.moves[b].loss) ? j : b),
+      const worst = state.review.result.moves.reduce(
+          (b, x, j) => (x.loss > (b < 0 ? 9.99 : state.review.result.moves[b].loss) ? j : b),
           -1,
         ),
         cnt = (c, s) =>
-          state.review.out.moves.filter((x, j) => x.c === c && state.review.path[j].color === s)
-            .length;
+          state.review.result.moves.filter(
+            (x, j) => x.name === c && state.review.path[j].color === s,
+          ).length;
       showMessage(
         'Here is how the game went',
         (worst < 0
@@ -177,7 +180,7 @@ ChessApp.modes.review = (app) => {
             colorName(state.review.path[worst].color) +
             '.') +
           '\nFinal position: ' +
-          describeResult(state.review.ev[m][0]) +
+          describeResult(state.review.analyses[m][0]) +
           '.',
       );
       showContent(
@@ -203,12 +206,18 @@ ChessApp.modes.review = (app) => {
       return;
     }
     showMessage(
-      state.review.path[i].san + ' is ' + GRADES[o.c][2],
-      app.describeMove(state.review.path, i, o, state.review.ev[i], state.review.ev[i + 1]),
+      state.review.path[i].san + ' is ' + GRADES[o.name][2],
+      app.describeMove(
+        state.review.path,
+        i,
+        o,
+        state.review.analyses[i],
+        state.review.analyses[i + 1],
+      ),
       {
-        c: o.c,
-        ev: state.review.ev[i + 1][0],
-        bad: app.isBad(o.c),
+        grade: o.name,
+        score: state.review.analyses[i + 1][0],
+        bad: app.isBad(o.name),
       },
     );
     showContent(
@@ -217,11 +226,11 @@ ChessApp.modes.review = (app) => {
           ? '<p class="cap2" style="margin-top:6px">The green arrow is the best move in the position before this one.</p>'
           : ''),
     );
-    showMoves(state.review.path, state.review.at, (j) => state.review.out.moves[j].c);
+    showMoves(state.review.path, state.review.at, (j) => state.review.result.moves[j].name);
     showButtons(
       ctl +
-        (app.isBad(o.c) ? button('rvtry', 'Retry', 'go') : '') +
-        button('rvkey', 'Next key moment', app.isBad(o.c) ? '' : 'go', !more) +
+        (app.isBad(o.name) ? button('rvtry', 'Retry', 'go') : '') +
+        button('rvkey', 'Next key moment', app.isBad(o.name) ? '' : 'go', !more) +
         button('rvsum', 'Summary') +
         (state.review.from === 'white' ? '' : button('rvcont', 'Play from here')),
     );
@@ -236,9 +245,9 @@ ChessApp.modes.review = (app) => {
     if (!game || game.path.length < 2) return;
     const { names, flip } = app.gameInfo();
     state.closeCard();
-    if (game.rv && same(game.rv.path, game.path)) {
+    if (game.review && same(game.review.path, game.path)) {
       app.halt();
-      state.openReview(game.rv);
+      state.openReview(game.review);
       app.refresh();
     } else startReview(game.path, names, { from, flip });
   }
@@ -303,7 +312,7 @@ ChessApp.modes.review = (app) => {
       t = me.try,
       i = me.at - 1,
       e = me.path[i],
-      o = me.out.moves[i],
+      o = me.result.moves[i],
       uci = r.from + r.to + (r.promotion || ''),
       g = new Chess(e.before),
       m = g.move(r.san),
@@ -314,7 +323,7 @@ ChessApp.modes.review = (app) => {
     const tell = (title, text, bad) => state.updateRetry(t, { msg: [title, text, bad] }),
       good = (title, text) => {
         const last = createMoveRecord(e.before, m, fen);
-        state.updateRetry(t, { ok: true, fen, last, msg: [title, text] });
+        state.updateRetry(t, { isSolved: true, fen, last, msg: [title, text] });
       },
       why = capitalize(explainMove(e.before, uci, me.path[i - 1]?.move).reasons.join(', ')) + '.';
     if (uci === o.best) good('Correct: ' + r.san, why);
@@ -395,8 +404,8 @@ ChessApp.modes.review = (app) => {
       app.refresh();
     },
     rvkey: () => {
-      const j = state.review.out.moves.findIndex(
-        (x, j) => j >= state.review.at && KEYS.includes(x.c),
+      const j = state.review.result.moves.findIndex(
+        (x, j) => j >= state.review.at && KEYS.includes(x.name),
       );
       app.goTo(j < 0 ? 0 : j + 1);
     },
@@ -412,12 +421,16 @@ ChessApp.modes.review = (app) => {
     if (!g) return null;
     const b = g.getBoundingClientRect(),
       n = state.review.path.length;
-    return { g, b, i: Math.max(0, Math.min(n, Math.round(((e.clientX - b.left) / b.width) * n))) };
+    return {
+      graph: g,
+      box: b,
+      index: Math.max(0, Math.min(n, Math.round(((e.clientX - b.left) / b.width) * n))),
+    };
   };
   const content = {
     click(event) {
       const s = spot(event);
-      if (s) app.goTo(s.i);
+      if (s) app.goTo(s.index);
     },
     input(event) {
       if (event.target.id === 'pgn') state.setReviewInput({ text: event.target.value });
@@ -428,15 +441,15 @@ ChessApp.modes.review = (app) => {
     pointermove(e) {
       const s = spot(e);
       if (!s) return;
-      const t = s.g.querySelector('.tip');
+      const t = s.graph.querySelector('.tip');
       t.hidden = false;
       t.textContent =
-        (s.i ? moveNumber(s.i - 1) + state.review.path[s.i - 1].san + ' ' : 'Start: ') +
-        describeResult(state.review.ev[s.i][0]);
+        (s.index ? moveNumber(s.index - 1) + state.review.path[s.index - 1].san + ' ' : 'Start: ') +
+        describeResult(state.review.analyses[s.index][0]);
       t.style.left =
         Math.max(
           0,
-          Math.min(s.b.width - t.offsetWidth - 4, e.clientX - s.b.left - t.offsetWidth / 2),
+          Math.min(s.box.width - t.offsetWidth - 4, e.clientX - s.box.left - t.offsetWidth / 2),
         ) + 'px';
     },
     pointerout(event) {

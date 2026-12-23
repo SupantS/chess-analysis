@@ -176,7 +176,7 @@ ChessApp.review = (() => {
     else if (isMiss()) grade = 'miss';
     else grade = gradeByLoss(loss);
 
-    return { c: grade, loss, before, after, best: best.uci, acc: moveAccuracy(loss) };
+    return { name: grade, loss, before, after, best: best.uci, accuracy: moveAccuracy(loss) };
   }
 
   // ---------- accuracy of a whole game ----------
@@ -200,8 +200,8 @@ ChessApp.review = (() => {
   // Average of the weighted mean and the harmonic mean (the Lichess method)
   function sideAccuracy(moves) {
     if (!moves.length) return null;
-    const weighted = sum(moves.map((m) => m.acc * m.weight)) / sum(moves.map((m) => m.weight));
-    const harmonic = moves.length / sum(moves.map((m) => 1 / Math.max(1, m.acc)));
+    const weighted = sum(moves.map((m) => m.accuracy * m.weight)) / sum(moves.map((m) => m.weight));
+    const harmonic = moves.length / sum(moves.map((m) => 1 / Math.max(1, m.accuracy)));
     return (weighted + harmonic) / 2;
   }
 
@@ -218,10 +218,10 @@ ChessApp.review = (() => {
     const accuracyOf = (color) =>
       sideAccuracy(
         moves
-          .map((move, i) => ({ acc: move.acc, weight: weights[i], color: path[i].color }))
+          .map((move, i) => ({ accuracy: move.accuracy, weight: weights[i], color: path[i].color }))
           .filter((move) => move.color === color),
       );
-    return { moves, acc: { w: accuracyOf('w'), b: accuracyOf('b') }, W: chances };
+    return { moves, accuracy: { w: accuracyOf('w'), b: accuracyOf('b') }, chances: chances };
   }
 
   return { readPgn, winChance, finishedScore, settle, gradeMove, reviewGame };

@@ -9,8 +9,8 @@ ChessApp.state = (() => {
   // A game against the computer or between two players.
   // stage: 'setup' or 'on'   bot: index of the opponent, null for two players   you: the user's color
   // at: number of moves shown   over: color that resigned   old: the game before, for "Restore last game"
-  // busy: the computer is thinking   fail: engine error   err: review error   rv: finished review of this game
-  // Records in path also get: gp (being graded), ev (analysis before and after), g (grade)
+  // busy: the computer is thinking   fail: engine error   err: review error   review: finished review of this game
+  // Records in path also get: isGrading, analyses (before and after the move), grade
   const createGame = (values) => ({
     path: [],
     at: 0,
@@ -24,7 +24,8 @@ ChessApp.state = (() => {
   });
 
   // stage: 'setup', 'run' or 'done'   from: mode it was opened from, '' for the Review page
-  // try: the "Retry" exercise {wait, ok, fen, last, msg}, or null   ev, out: results when done
+  // try: the "Retry" exercise {wait, isSolved, fen, last, msg}, or null
+  // analyses, result: the engine results and the graded game, when done
   const createReview = (values) => ({
     stage: 'setup',
     path: [],
@@ -38,9 +39,9 @@ ChessApp.state = (() => {
     ...values,
   });
 
-  // The user plays White against the lessons. opts: replies to choose from   job: goes up when work is cancelled
-  const createExplore = () => ({ path: [], opts: null, job: 0, wait: null, fail: null });
-  const createRound = () => ({ on: false, n: 0, clean: 0, bag: [] });
+  // The user plays White against the lessons. replies: the answers to choose from   job: goes up when work is cancelled
+  const createExplore = () => ({ path: [], replies: null, job: 0, wait: null, fail: null });
+  const createRound = () => ({ on: false, number: 0, clean: 0, bag: [] });
 
   const data = {
     mode: 'play', // play, review, hub, op, plans, learn, drill, quiz, mix or white
@@ -56,8 +57,8 @@ ChessApp.state = (() => {
     mistakes: 0, // in this run of the lesson
     wrongTries: 0, // at this move
     feedback: null, // [title, text, isBad] after a wrong move
-    quiz: null, // {q: questions, n: index, score, ans, right}
-    round: null, // random practice: {on, n: round number, clean: rounds without mistakes, bag: lessons left}
+    quiz: null, // {questions, index, score, answer, isRight}
+    round: null, // random practice: {on, number, clean: rounds without mistakes, bag: lessons left}
 
     selected: null, // square of the picked piece
     promotion: null, // [from, to] while the user chooses a piece
@@ -102,7 +103,7 @@ ChessApp.state = (() => {
   }
 
   const allowGradingAgain = () => {
-    for (const record of data.play.path) if (!record.g) record.gp = false;
+    for (const record of data.play.path) if (!record.grade) record.isGrading = false;
   };
 
   // Marks all running work as dropped. The engine itself is stopped by the caller.
@@ -111,7 +112,7 @@ ChessApp.state = (() => {
     allowGradingAgain();
     if (data.explore) {
       data.explore.job++;
-      data.explore.opts = data.explore.wait = data.explore.fail = null;
+      data.explore.replies = data.explore.wait = data.explore.fail = null;
     }
     if (data.review.stage === 'run') {
       const setup = createReview({ text: data.review.text, deep: data.review.deep });
@@ -136,7 +137,7 @@ ChessApp.state = (() => {
       game.try = null;
       game.at = clamp(game.path.length);
       if (game === data.play) faceSideToMove();
-    } else data.step = clamp(data.lesson.m.length);
+    } else data.step = clamp(data.lesson.moves.length);
     resetBoard();
   }
 
@@ -259,11 +260,11 @@ ChessApp.state = (() => {
   }
 
   const setGrading = (record, running) => {
-    record.gp = running;
+    record.isGrading = running;
   };
   function setGrade(game, record, analyses, grade) {
-    record.ev = analyses;
-    record.g = grade;
+    record.analyses = analyses;
+    record.grade = grade;
     game.fail = '';
   }
 
@@ -316,8 +317,8 @@ ChessApp.state = (() => {
     review.pct = Math.round((checked / total) * 100);
   }
   function finishReview(review, analyses, result) {
-    Object.assign(review, { ev: analyses, out: result, stage: 'done', at: 0 });
-    if (review.from) gameUnderReview(review).rv = review;
+    Object.assign(review, { analyses: analyses, result: result, stage: 'done', at: 0 });
+    if (review.from) gameUnderReview(review).review = review;
     resetBoard();
   }
   function failReview(review, message) {
@@ -379,7 +380,7 @@ ChessApp.state = (() => {
   };
   function startLesson(lesson) {
     data.lesson = lesson;
-    data.opening = lesson.o;
+    data.opening = lesson.opening;
     data.step = data.mistakes = 0;
   }
   function advanceLesson() {
@@ -433,13 +434,13 @@ ChessApp.state = (() => {
     const { round } = data;
     if (!round.bag.length) {
       round.bag = shuffle(lessonPool());
-      const repeats = round.n && round.bag.length > 1 && round.bag.at(-1) === data.lesson;
+      const repeats = round.number && round.bag.length > 1 && round.bag.at(-1) === data.lesson;
       if (repeats) round.bag.unshift(round.bag.pop());
     }
     data.mode = 'mix';
     data.lesson = round.bag.pop();
     round.on = true;
-    round.n++;
+    round.number++;
     data.step = data.mistakes = 0;
     resetBoard();
   }
@@ -451,24 +452,31 @@ ChessApp.state = (() => {
 
   function startQuiz() {
     openScreen('quiz');
-    const questions = shuffle([...data.opening.book.values()].filter((q) => q.i > 2));
-    data.quiz = { q: questions.slice(0, 10), n: 0, score: 0, ans: null, right: false };
+    const questions = shuffle([...data.opening.book.values()].filter((q) => q.index > 2));
+    data.quiz = {
+      questions: questions.slice(0, 10),
+      index: 0,
+      score: 0,
+      answer: null,
+      isRight: false,
+    };
   }
   // san: the user's move, or null to see the answer
   function answerQuestion(san) {
     const { quiz } = data;
-    quiz.ans = san || '-';
-    quiz.right = !!san && quiz.q[quiz.n].ok.has(san);
-    if (quiz.right) quiz.score++;
+    quiz.answer = san || '-';
+    quiz.isRight = !!san && quiz.questions[quiz.index].accepted.has(san);
+    if (quiz.isRight) quiz.score++;
     resetBoard();
   }
   // Returns true if the quiz ended with a new best score
   function nextQuestion() {
     const { quiz, opening, bestScores } = data;
-    quiz.n++;
-    quiz.ans = null;
+    quiz.index++;
+    quiz.answer = null;
     resetBoard();
-    const isRecord = quiz.n >= quiz.q.length && quiz.score > (bestScores[opening.id] || 0);
+    const isRecord =
+      quiz.index >= quiz.questions.length && quiz.score > (bestScores[opening.id] || 0);
     if (isRecord) bestScores[opening.id] = quiz.score;
     return isRecord;
   }
@@ -484,13 +492,13 @@ ChessApp.state = (() => {
     data.cardClosedFor = '';
     resetBoard();
   }
-  // changes: opts, wait or fail
+  // changes: replies, wait or fail
   const updateExplore = (game, changes) => {
     Object.assign(game, changes);
   };
   function chooseReply(index) {
-    const reply = data.explore.opts[index];
-    data.explore.opts = null;
+    const reply = data.explore.replies[index];
+    data.explore.replies = null;
     addExploreMove(data.explore, reply);
   }
   function takeBackExplore() {

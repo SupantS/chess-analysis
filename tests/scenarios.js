@@ -1448,8 +1448,8 @@ module.exports = {
             });
             const r = R.rate(path, ev);
             (out.review ??= {})[id] = {
-              grades: r.moves.map((m) => `${m.c} ${m.loss.toFixed(4)} ${m.acc.toFixed(4)}`),
-              accuracy: r.acc,
+              grades: r.moves.map((m) => `${m.name} ${m.loss.toFixed(4)} ${m.accuracy.toFixed(4)}`),
+              accuracy: r.accuracy,
               fen: path.at(-1).fen,
             };
           }
@@ -1481,7 +1481,7 @@ module.exports = {
                       games.opera[i - 1],
                       { loss: slip, before: 60 },
                       false,
-                    ).c;
+                    ).name;
                   };
                   // coarse steps first, then every score where the grade changed
                   for (let cp = -900, last = ''; cp <= 900; cp += 30)
@@ -1509,7 +1509,7 @@ module.exports = {
                   games.opera[i - 1],
                   undefined,
                   false,
-                ).c;
+                ).name;
               for (let cp = -900, last = ''; cp <= 900; cp += 30)
                 if (at(cp) !== last)
                   for (let x = last ? cp - 29 : cp; x <= cp; x++) {

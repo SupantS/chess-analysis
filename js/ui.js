@@ -65,8 +65,8 @@ ChessApp.ui = (() => {
       .join('');
   }
 
-  // The speech bubble. options: {c: grade of the move, ev: score, bad: true for a problem}
-  function showMessage(title, text, { c: grade, ev: score, bad } = {}) {
+  // The speech bubble. options: {grade: name of the grade, score, bad: true for a problem}
+  function showMessage(title, text, { grade, score, bad } = {}) {
     const chip = score
       ? `<span class="chip ${score.cp >= 0 ? 'w' : ''}">${shortScore(score)}</span>`
       : '';

@@ -31,12 +31,12 @@ ChessApp.modes.play = (app) => {
   } = ui;
   // noise: picks among all moves with that much random error (in 1/100 pawn). elo: Stockfish's own rating limit.
   const BOTS = [
-    { p: 'p', name: 'Pawn', lvl: 'Beginner', noise: 240 },
-    { p: 'n', name: 'Knight', lvl: 'Casual', noise: 100 },
-    { p: 'b', name: 'Bishop', lvl: 'Level 1400', elo: 1400 },
-    { p: 'r', name: 'Rook', lvl: 'Level 1800', elo: 1800 },
-    { p: 'q', name: 'Queen', lvl: 'Level 2200', elo: 2200 },
-    { p: 'k', name: 'King', lvl: 'Full strength' },
+    { piece: 'p', name: 'Pawn', level: 'Beginner', noise: 240 },
+    { piece: 'n', name: 'Knight', level: 'Casual', noise: 100 },
+    { piece: 'b', name: 'Bishop', level: 'Level 1400', elo: 1400 },
+    { piece: 'r', name: 'Rook', level: 'Level 1800', elo: 1800 },
+    { piece: 'q', name: 'Queen', level: 'Level 2200', elo: 2200 },
+    { piece: 'k', name: 'King', level: 'Full strength' },
   ];
 
   // ---------- what the board shows ----------
@@ -59,9 +59,9 @@ ChessApp.modes.play = (app) => {
     const grades = new Map();
     if (options.coach && last) {
       const yours = play.path[play.at - 2];
-      if (play.bot !== null && yours?.g && yours.color === play.you && last.to !== yours.to)
-        grades.set(yours.to, yours.g.c);
-      if (last.g) grades.set(last.to, last.g.c);
+      if (play.bot !== null && yours?.grade && yours.color === play.you && last.to !== yours.to)
+        grades.set(yours.to, yours.grade.name);
+      if (last.grade) grades.set(last.to, last.grade.name);
     }
     const hasBar = play.stage === 'on' && options.bar;
     const score = hasBar ? analysis.knownResult(position())?.[0] || null : undefined;
@@ -75,8 +75,8 @@ ChessApp.modes.play = (app) => {
     const bot = isPlaying ? play.bot : options.vs ? options.bot : null;
     if (bot === null) return undefined;
     const you = isPlaying ? play.you : options.side === 'b' ? 'b' : 'w';
-    const { name, lvl, p } = BOTS[bot];
-    const computer = { name: `${name} (${lvl.toLowerCase()})`, piece: p, thinking: play.busy };
+    const { name, level, piece } = BOTS[bot];
+    const computer = { name: `${name} (${level.toLowerCase()})`, piece, thinking: play.busy };
     return { [you]: { name: 'You' }, [opponent(you)]: computer };
   }
 
@@ -96,7 +96,7 @@ ChessApp.modes.play = (app) => {
   // Grades one move of a game for the coach
   async function coach(g, i) {
     const e = g.path[i];
-    if (!e || e.g || e.gp) return;
+    if (!e || e.grade || e.isGrading) return;
     state.setGrading(e, true);
     try {
       const r = await analysis.analyseMove(e);
@@ -106,7 +106,7 @@ ChessApp.modes.play = (app) => {
       }
       const previous = g.path[i - 1];
       const inBook = openingBook.isBookUpTo(g.path, i);
-      state.setGrade(g, e, r, review.gradeMove(e, r[0], r[1], previous, previous?.g, inBook));
+      state.setGrade(g, e, r, review.gradeMove(e, r[0], r[1], previous, previous?.grade, inBook));
       if (isShown(g)) app.refresh();
     } catch (x) {
       console.error(x);
@@ -170,7 +170,7 @@ ChessApp.modes.play = (app) => {
       showContent(
         '<div class="stack">' +
           (state.options.vs
-            ? `<div class="bots">${BOTS.map((b, i) => `<button data-bot="${i}" aria-pressed="${i === state.options.bot}"><span class="ava">${pieceSvg({ type: b.p, color: 'b' })}</span><b>${b.name}</b>${b.lvl}</button>`).join('')}</div><div class="seg" role="group" aria-label="Your color">${[
+            ? `<div class="bots">${BOTS.map((b, i) => `<button data-bot="${i}" aria-pressed="${i === state.options.bot}"><span class="ava">${pieceSvg({ type: b.piece, color: 'b' })}</span><b>${b.name}</b>${b.level}</button>`).join('')}</div><div class="seg" role="group" aria-label="Your color">${[
                 ['w', 'White'],
                 ['r', 'Random'],
                 ['b', 'Black'],
@@ -200,7 +200,7 @@ ChessApp.modes.play = (app) => {
       turn = G.turn();
     showHeader(
       bot ? 'You vs ' + bot.name : 'Two players',
-      name || (bot ? bot.lvl : 'Step back at any time to try another line.'),
+      name || (bot ? bot.level : 'Step back at any time to try another line.'),
     );
     const showEnd = end && state.isAtEnd();
     let foe = '';
@@ -210,14 +210,14 @@ ChessApp.modes.play = (app) => {
     else if (state.options.coach) {
       const tell = (j, spoil) => {
         const e = state.play.path[j];
-        if (e.g)
+        if (e.grade)
           showMessage(
-            e.san + ' is ' + GRADES[e.g.c][2],
-            app.describeMove(state.play.path, j, e.g, e.ev[0], e.ev[1], spoil),
+            e.san + ' is ' + GRADES[e.grade.name][2],
+            app.describeMove(state.play.path, j, e.grade, e.analyses[0], e.analyses[1], spoil),
             {
-              c: e.g.c,
-              ev: e.ev[1][0],
-              bad: app.isBad(e.g.c),
+              grade: e.grade.name,
+              score: e.analyses[1][0],
+              bad: app.isBad(e.grade.name),
             },
           );
         else showMessage(moveNumber(j) + e.san, 'Looking at this move');
@@ -233,7 +233,7 @@ ChessApp.modes.play = (app) => {
       else if (bot && last.color !== state.play.you && i > 0) {
         tell(i - 1, true);
         const e = last;
-        foe = `<div class="foe">${e.g ? gradeBadge(e.g.c) : ''}<div><b>${bot.name} played ${moveNumber(i)}${e.san}</b><br>${e.g ? escapeHtml(app.describeMove(state.play.path, i, e.g, e.ev[0], e.ev[1], showEnd)).replace(/\n/g, ' ') : 'Looking at this move'}</div></div>`;
+        foe = `<div class="foe">${e.grade ? gradeBadge(e.grade.name) : ''}<div><b>${bot.name} played ${moveNumber(i)}${e.san}</b><br>${e.grade ? escapeHtml(app.describeMove(state.play.path, i, e.grade, e.analyses[0], e.analyses[1], showEnd)).replace(/\n/g, ' ') : 'Looking at this move'}</div></div>`;
       } else tell(i, !bot || last.color === state.play.you);
     }
     showContent(
@@ -246,7 +246,7 @@ ChessApp.modes.play = (app) => {
     showMoves(
       state.play.path,
       state.play.at,
-      state.options.coach ? (j) => state.play.path[j].g?.c : null,
+      state.options.coach ? (j) => state.play.path[j].grade?.name : null,
     );
     showButtons(
       iconButton('xfirst', 'First move', !state.play.at) +
