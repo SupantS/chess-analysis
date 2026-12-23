@@ -1,3 +1,13 @@
 node_modules/
 tests/output/
 docs/
+
+# files of the system, editors and logs
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.log
+*.tmp
+*.bak
