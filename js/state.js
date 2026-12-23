@@ -517,11 +517,10 @@ ChessApp.state = (() => {
     Object.assign(data.options, saved.options);
     if (!isBot(data.options.bot)) data.options.bot = 1;
 
-    if (saved.game) {
-      const { m, bot, you, over, on } = saved.game;
+    const loadGame = ({ m, bot, you, over, on }) => {
       const path = buildPath(m);
       const isComputerGame = isBot(bot);
-      data.play = createGame({
+      return createGame({
         path,
         at: path.length,
         bot: isComputerGame ? bot : null,
@@ -530,26 +529,36 @@ ChessApp.state = (() => {
         flip: isComputerGame && you === 'b',
         stage: path.length || on ? 'on' : 'setup',
       });
+    };
+    if (saved.game) {
+      data.play = loadGame(saved.game);
+      const old = saved.game.old && loadGame(saved.game.old);
+      if (old?.path.length) data.play.old = old;
     }
     if (data.play.stage === 'setup') data.play.flip = startsFlipped();
     if (data.play.path.length) data.cardClosedFor = gameKey('play', data.play);
     faceSideToMove();
   }
 
-  // What storage.save() needs
-  const snapshot = () => ({
-    learned: [...data.learned],
-    bestScores: data.bestScores,
-    selected: [...data.selectedLessons],
-    options: data.options,
-    game: {
-      m: data.play.path.map((m) => m.san),
-      bot: data.play.bot,
-      you: data.play.you,
-      over: data.play.over,
-      on: data.play.stage === 'on',
-    },
+  const gameToSave = (game) => ({
+    m: game.path.map((move) => move.san),
+    bot: game.bot,
+    you: game.you,
+    over: game.over,
+    on: game.stage === 'on',
   });
+  // What storage.save() needs
+  function snapshot() {
+    const game = gameToSave(data.play);
+    if (data.play.old) game.old = gameToSave(data.play.old);
+    return {
+      learned: [...data.learned],
+      bestScores: data.bestScores,
+      selected: [...data.selectedLessons],
+      options: data.options,
+      game,
+    };
+  }
 
   const winner = (game) => {
     if (game.over) return opponent(game.over);

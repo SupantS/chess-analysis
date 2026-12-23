@@ -5,6 +5,8 @@ ChessApp.storage = (() => {
   const KEY = 'sicilian'; // keep this name: existing users have their progress under it
 
   const asArray = (value) => (Array.isArray(value) ? value : []);
+  // Anything that is not text becomes an illegal move, which ends the game there
+  const asMoves = (value) => asArray(value).map(String);
 
   function readRaw() {
     try {
@@ -14,10 +16,15 @@ ChessApp.storage = (() => {
     }
   }
 
-  // The saved game: {m: moves, bot, you, over, on}. Older versions stored only a list of moves in "free".
+  // The saved game: {m: moves, bot, you, over, on, old: the game before, if it can be restored}.
+  // Older versions stored only a list of moves in "free".
   function readGame(raw) {
-    if (raw.play) return { ...raw.play, m: asArray(raw.play.m) };
-    const oldMoves = asArray(raw.free);
+    if (raw.play) {
+      const { old } = raw.play;
+      const oldGame = old ? { ...old, m: asMoves(old.m) } : null;
+      return { ...raw.play, m: asMoves(raw.play.m), old: oldGame };
+    }
+    const oldMoves = asMoves(raw.free);
     return oldMoves.length ? { m: oldMoves } : null;
   }
 

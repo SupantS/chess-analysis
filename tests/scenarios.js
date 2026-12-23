@@ -764,7 +764,12 @@ module.exports = {
       await p.click('#pnew');
       await p.snap('restore is offered');
       await p.reload();
-      await p.snap('restore after reload (known issue 4)');
+      await p.snap('restore is still offered after reload');
+      await p.click('#pback');
+      await p.snap('restored after reload');
+      await p.move('d2d4');
+      await p.reload();
+      await p.snap('goes on after another reload');
     },
   },
   'saved-computer-game': {
@@ -781,6 +786,26 @@ module.exports = {
       await p.snap('resumed as Black');
       await p.move('d7d6');
       await p.snap('continued');
+    },
+  },
+  // The game before against the computer, kept through a reload while a new one is being set up
+  'saved-restore-computer': {
+    async run(p) {
+      await p.open();
+      await p.click('[data-bot="4"]');
+      await p.click('[data-side=b]');
+      await p.click('#pstart');
+      await p.move('c7c5');
+      await p.click('#presign');
+      await p.click('#presign');
+      await p.snap('resigned');
+      await p.click('#c-new');
+      await p.reload();
+      await p.snap('offered after reload');
+      await p.click('#pback');
+      await p.snap('restored, still resigned');
+      await p.reload();
+      await p.snap('same after reload');
     },
   },
   'saved-broken': {

@@ -153,6 +153,46 @@ const tests = {
     );
     console.warn = quiet;
   },
+  'the game before is saved too'() {
+    const again = (app) => {
+      app.storage.save(app.state.snapshot());
+      return start(fakeStorage({ ...app.localStorage.content }));
+    };
+    const a = start();
+    a.state.setOption('bot', 3);
+    a.state.chooseSide('b');
+    a.state.startGame();
+    a.play('e4', 'c5', 'Nf3');
+    a.state.resign();
+    a.state.openGameSetup();
+    const b = again(a);
+    assert.equal(b.state.play.stage, 'setup');
+    assert.equal(b.sans(), '');
+    b.state.restoreOldGame();
+    const { path, at, bot, you, over, flip, stage, old } = b.state.play;
+    assert.deepEqual(
+      { moves: path.length, at, bot, you, over, flip, stage, old },
+      { moves: 3, at: 3, bot: 3, you: 'b', over: 'b', flip: true, stage: 'on', old: null },
+    );
+    assert(b.state.isCardClosed(), 'the card stays closed');
+    assert.equal(again(b).state.play.old, null, 'restored: nothing older left');
+    const c = again(a);
+    c.state.startGame();
+    assert.equal(again(c).state.play.old, null, 'a new game replaces it');
+    const d = start();
+    assert(!('old' in d.state.snapshot().game), 'nothing to keep, nothing saved');
+    for (const old of [5, 'x', [], {}, { m: 'e4' }, { m: ['zz'] }, { m: [null] }, null]) {
+      const e = start(
+        fakeStorage({ sicilian: JSON.stringify({ play: { m: ['e4'], bot: null, old } }) }),
+      );
+      assert.equal(e.sans(), 'e4');
+      assert.equal(e.state.play.old, null, JSON.stringify(old));
+    }
+  },
+  'a damaged list of moves ends at the damage'() {
+    for (const play of [{ m: ['e4', null, 'e5'] }, { m: ['e4', {}, 'e5'] }])
+      assert.equal(start(fakeStorage({ sicilian: JSON.stringify({ play }) })).sans(), 'e4');
+  },
   'undo and redo'() {
     const a = start();
     twoPlayers(a);
