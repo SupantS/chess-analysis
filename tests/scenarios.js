@@ -186,6 +186,34 @@ module.exports = {
       await p.snap('switches kept after reload');
     },
   },
+  // While the piece is being chosen nothing else can be asked for
+  'computer-promotion': {
+    options: {
+      saved: {
+        play: {
+          m: ['a4', 'b5', 'axb5', 'a6', 'bxa6', 'Bb7', 'axb7', 'h6'],
+          bot: 5,
+          you: 'w',
+          over: '',
+          on: true,
+        },
+      },
+    },
+    async run(p) {
+      await p.open();
+      await p.run(() => {
+        __T.tap('b7');
+        __T.tap('a8');
+      });
+      await p.settle();
+      await p.snap('choosing the piece');
+      await p.click('[data-q=""]');
+      await p.snap('cancelled');
+      await p.move('b7a8');
+      await p.click('[data-q=q]');
+      await p.snap('queen, and the reply');
+    },
+  },
   'computer-white': {
     async run(p) {
       await p.open();

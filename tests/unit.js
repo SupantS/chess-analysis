@@ -254,18 +254,72 @@ const tests = {
       assert(!/=\s*ChessApp\s*;|localStorage|new Worker|postMessage|location\b/.test(code), file);
     }
   },
+  'modes stay apart'() {
+    // parts of the state that belong to another mode
+    const foreign = {
+      play: [
+        'review',
+        'ownReview',
+        'explore',
+        'lesson',
+        'step',
+        'quiz',
+        'round',
+        'opening',
+        'learned',
+        'selectedLessons',
+        'bestScores',
+      ],
+      review: [
+        'play',
+        'options',
+        'explore',
+        'lesson',
+        'step',
+        'quiz',
+        'round',
+        'opening',
+        'learned',
+        'selectedLessons',
+        'bestScores',
+      ],
+      openings: ['play', 'options', 'review', 'ownReview'],
+    };
+    for (const [mode, names] of Object.entries(foreign)) {
+      const code = read(`js/mode-${mode}.js`).replace(/\/\/.*/g, '');
+      const direct = [...code.matchAll(/\bstate\.(\w+)/g)].map((m) => m[1]);
+      const unpacked = [...code.matchAll(/const \{([^}]*)\} = state;/g)].flatMap((m) =>
+        m[1].split(',').map((name) => name.split(':')[0].trim()),
+      );
+      assert.deepEqual(
+        [...direct, ...unpacked].filter((name) => names.includes(name)),
+        [],
+        mode,
+      );
+      const others = [...code.matchAll(/ChessApp\.modes\.(\w+)/g)].map((m) => m[1]);
+      assert.deepEqual(others, [mode], mode + ' uses another mode');
+      assert(
+        !/\b(localStorage|storage|engine|Worker|document|location)\b(?!['`])/.test(
+          code.replace(/'[^'\n]*'|`[^`]*`/g, "''"),
+        ),
+        mode + ' goes around the shared modules',
+      );
+    }
+  },
   'state can only be changed through its functions'() {
     const { state } = start();
     assert.throws(() => {
       'use strict';
       state.mode = 'x';
     }, TypeError);
-    const code = read('app.js');
-    assert(
-      !/\bstate\.\w+(\??\.\w+|\[[^\]]*\])*\s*(=(?![=>])|\+\+|--|\+=)/.test(code),
-      'app.js assigns to state',
-    );
-    assert(!/localStorage/.test(code), 'app.js uses Local Storage directly');
+    for (const file of ['app.js', 'js/mode-play.js', 'js/mode-review.js', 'js/mode-openings.js']) {
+      const code = read(file);
+      assert(
+        !/\bstate\.\w+(\??\.\w+|\[[^\]]*\])*\s*(=(?![=>])|\+\+|--|\+=)/.test(code),
+        file + ' assigns to state',
+      );
+      assert(!/localStorage/.test(code), file + ' uses Local Storage directly');
+    }
   },
 };
 let failed = 0;
