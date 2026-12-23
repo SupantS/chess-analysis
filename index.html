@@ -1,25 +1,86 @@
-<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8">
-<title>Open File chess</title>
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&display=swap">
-<link rel="stylesheet" href="style.css"></head><body>
-<div id="app">
-<nav class="side" aria-label="Main">
- <div class="logo"><svg viewBox="0 0 30 30" aria-hidden="true"><rect width="30" height="30" rx="6" fill="#81b64c"/><path d="M5 4h5v22H5zM20 4h5v22h-5z" fill="#ebecd0"/><path d="M15 6l4 6h-2.500v12h-3V12H11z" fill="#211f1c"/></svg><span>Open File</span></div>
- <a href="#play" id="s-play"><svg class="ic" viewBox="0 0 24 24"><path d="M9 20h6M8 20c0-4 2-5 2-9h4c0 4 2 5 2 9M9 11h6"/><circle cx="12" cy="7" r="3.200"/></svg>Play</a>
- <a href="#review" id="s-review"><svg class="ic" viewBox="0 0 24 24"><circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500L21 21M7.500 11l2 2 4-4.500"/></svg>Review</a>
- <a href="#openings" id="s-openings"><svg class="ic" viewBox="0 0 24 24"><path d="M12 6c-2-1.500-5-2-9-2v14c4 0 7 .5 9 2 2-1.500 5-2 9-2V4c-4 0-7 .5-9 2zM12 6v14"/></svg>Openings</a>
- <small>Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 18 lite</a>, <a href="engine/COPYING.txt">GPLv3</a></small>
-</nav>
-<main id="main"><div class="stage">
- <section class="left" aria-label="Board"><div class="pl" id="p-top"></div>
-  <div class="row"><div id="ev"></div><div id="board" role="group" aria-label="Chessboard"></div></div>
-  <div class="pl" id="p-bot"></div><div id="card" role="dialog" aria-labelledby="card-t" hidden></div></section>
- <section id="panel" aria-label="Game panel"><header class="top"><button id="back" aria-label="Back" hidden><svg class="ic" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><div><h1 id="name"></h1><p id="goal"></p></div></header>
-  <div id="tabs"></div>
-  <div id="body"><div id="say" aria-live="polite"></div><div id="extra"></div><div id="moves"></div></div>
-  <div id="nav"></div></section>
-</div></main></div>
-<script src="chess.min.js"></script><script src="course.js"></script><script src="library.js"></script><script src="engine.js"></script><script src="review.js"></script><script src="app.js"></script>
-</body></html>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Open File chess</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&display=swap"
+    />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <nav class="side" aria-label="Main">
+        <div class="logo">
+          <svg viewBox="0 0 30 30" aria-hidden="true">
+            <rect width="30" height="30" rx="6" fill="#81b64c" />
+            <path d="M5 4h5v22H5zM20 4h5v22h-5z" fill="#ebecd0" />
+            <path d="M15 6l4 6h-2.500v12h-3V12H11z" fill="#211f1c" /></svg
+          ><span>Open File</span>
+        </div>
+        <a href="#play" id="s-play"
+          ><svg class="ic" viewBox="0 0 24 24">
+            <path d="M9 20h6M8 20c0-4 2-5 2-9h4c0 4 2 5 2 9M9 11h6" />
+            <circle cx="12" cy="7" r="3.200" /></svg
+          >Play</a
+        >
+        <a href="#review" id="s-review"
+          ><svg class="ic" viewBox="0 0 24 24">
+            <circle cx="10.500" cy="10.500" r="6.500" />
+            <path d="M15.500 15.500L21 21M7.500 11l2 2 4-4.500" /></svg
+          >Review</a
+        >
+        <a href="#openings" id="s-openings"
+          ><svg class="ic" viewBox="0 0 24 24">
+            <path
+              d="M12 6c-2-1.500-5-2-9-2v14c4 0 7 .5 9 2 2-1.500 5-2 9-2V4c-4 0-7 .5-9 2zM12 6v14"
+            /></svg
+          >Openings</a
+        >
+        <small
+          >Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 18 lite</a>,
+          <a href="engine/COPYING.txt">GPLv3</a></small
+        >
+      </nav>
+      <main id="main">
+        <div class="stage">
+          <section class="left" aria-label="Board">
+            <div class="pl" id="p-top"></div>
+            <div class="row">
+              <div id="ev"></div>
+              <div id="board" role="group" aria-label="Chessboard"></div>
+            </div>
+            <div class="pl" id="p-bot"></div>
+            <div id="card" role="dialog" aria-labelledby="card-t" hidden></div>
+          </section>
+          <section id="panel" aria-label="Game panel">
+            <header class="top">
+              <button id="back" aria-label="Back" hidden>
+                <svg class="ic" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" /></svg>
+              </button>
+              <div>
+                <h1 id="name"></h1>
+                <p id="goal"></p>
+              </div>
+            </header>
+            <div id="tabs"></div>
+            <div id="body">
+              <div id="say" aria-live="polite"></div>
+              <div id="extra"></div>
+              <div id="moves"></div>
+            </div>
+            <div id="nav"></div>
+          </section>
+        </div>
+      </main>
+    </div>
+    <script src="chess.min.js"></script>
+    <script src="course.js"></script>
+    <script src="library.js"></script>
+    <script src="engine.js"></script>
+    <script src="review.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

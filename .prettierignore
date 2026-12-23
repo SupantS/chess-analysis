@@ -1,0 +1,4 @@
+chess.min.js
+engine/
+tests/baseline/
+tests/output/
