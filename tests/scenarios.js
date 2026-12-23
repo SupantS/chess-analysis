@@ -732,7 +732,18 @@ module.exports = {
                     explain: (...a) => ({ why: ChessApp.explain.explainMove(...a).reasons }),
                   }
                 : Engine,
-            R = typeof Review === 'undefined' ? ChessApp.review : Review,
+            R =
+              typeof Review === 'undefined'
+                ? {
+                    build: ChessApp.utils.buildPath,
+                    opening: ChessApp.openingBook.findName,
+                    readPgn: ChessApp.review.readPgn,
+                    win: ChessApp.review.winChance,
+                    terminal: ChessApp.review.finishedScore,
+                    grade: ChessApp.review.gradeMove,
+                    rate: ChessApp.review.reviewGame,
+                  }
+                : Review,
             units = typeof COURSE === 'undefined' ? ChessApp.course : COURSE;
           const out = {
             explain: {},

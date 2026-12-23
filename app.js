@@ -37,9 +37,13 @@
     moveNumber,
     positionKey,
     applyUci,
+    createMoveRecord,
+    buildPath,
   } = ChessApp.utils;
   const { describeScore, formatLine, explainMove } = ChessApp.explain;
   const Engine = ChessApp.engine;
+  const OpeningBook = ChessApp.openingBook;
+  const Review = ChessApp.review;
 
   // ---------- opening library ----------
   const parse = (l) => {
@@ -74,7 +78,7 @@
   };
   const lines = [];
   for (const o of OPENINGS) {
-    o.fen = o.moves ? Review.build(o.moves.split(' ')).at(-1).fen : START_FEN;
+    o.fen = o.moves ? buildPath(o.moves.split(' ')).at(-1).fen : START_FEN;
     o.lines = o.units.flatMap((u) => u.lines);
     o.own = o.lines.filter((l) => l.side === o.side);
     o.book = new Map();
@@ -82,7 +86,7 @@
       l.o = o;
       l.m = parse(l);
       lines.push(l);
-      Review.addLine(l.m.map((m) => m.san));
+      OpeningBook.addLine(l.m.map((m) => m.san));
       // every move the opening teaches in each position, used to mark the quiz
       l.m.forEach((m, i) => {
         if (m.color !== l.side) return;
@@ -155,7 +159,7 @@
   const load = () => {
     const s = store.play || (arr(store.free).length ? { m: store.free } : null);
     if (!s) return newPlay();
-    const path = Review.build(arr(s.m)),
+    const path = buildPath(arr(s.m)),
       bot = BOTS[s.bot] ? s.bot : null;
     return newPlay({
       path,
@@ -321,7 +325,7 @@
     if (evs.size > 600) evs.clear();
   };
   function evalAt(fen, ms = 350) {
-    const t = Review.terminal(fen);
+    const t = Review.finishedScore(fen);
     if (t) return Promise.resolve(t);
     if (evs.has(fen)) return evs.get(fen).p;
     slot();
@@ -351,7 +355,7 @@
     const B = A && (await evalAt(e.fen, ms));
     if (!A || !B) return null;
     const gap = () =>
-      A[0].uci === e.uci && Math.abs(Review.win(A[0].cp) - Review.win(B[0].cp)) >= 5;
+      A[0].uci === e.uci && Math.abs(Review.winChance(A[0].cp) - Review.winChance(B[0].cp)) >= 5;
     if (gap()) {
       const ep = epoch,
         x = await Engine.analyse(e.before, 1300, 2, () => epoch === ep);
@@ -376,7 +380,14 @@
         return;
       }
       e.ev = r;
-      e.g = Review.grade(e, r[0], r[1], g.path[i - 1], g.path[i - 1]?.g, Review.booked(g.path, i));
+      e.g = Review.gradeMove(
+        e,
+        r[0],
+        r[1],
+        g.path[i - 1],
+        g.path[i - 1]?.g,
+        OpeningBook.isBookUpTo(g.path, i),
+      );
       g.fail = '';
       if (mode === 'play' && play === g) draw();
     } catch (x) {
@@ -665,7 +676,7 @@
     let x = null;
     if (mode === 'review' && V?.stage === 'done' && !V.try) x = V.ev[V.at][0];
     else if (mode === 'play' && play.stage === 'on' && opt.bar) {
-      x = (Review.terminal(fen) || evs.get(fen)?.v || [])[0];
+      x = (Review.finishedScore(fen) || evs.get(fen)?.v || [])[0];
       if (!x && !evs.has(fen) && !play.fail) {
         const p = play;
         evalAt(fen)
@@ -700,7 +711,7 @@
   }
   function bar(x, flip) {
     const el = $('ev'),
-      w = Review.win(x.cp),
+      w = Review.winChance(x.cp),
       up = x.cp >= 0;
     el.className = 'on ' + (flip ? 'flip' : '');
     el.setAttribute('role', 'img');
@@ -727,7 +738,7 @@
       course = taught(e),
       best = o.loss ? formatLine(e.before, [o.best], 1) : '';
     if (o.c === 'book') {
-      const n = Review.opening(path.slice(0, i + 1));
+      const n = OpeningBook.findName(path.slice(0, i + 1));
       t.push(n ? n + '.' : '', course || mine);
     } else if (BAD.includes(o.c)) {
       if (!spoil) {
@@ -821,7 +832,7 @@
       end = ended(play),
       bot = play.bot !== null ? BOTS[play.bot] : null,
       i = play.at - 1,
-      name = Review.opening(play.path.slice(0, play.at)),
+      name = OpeningBook.findName(play.path.slice(0, play.at)),
       G = new Chess(pos()),
       turn = G.turn();
     head(
@@ -941,7 +952,7 @@
         m = applyUci(G, u || '');
       if (!m) throw Error('no move');
       const end = atEnd();
-      g.path.push(Review.entry(fen, m, G.fen()));
+      g.path.push(createMoveRecord(fen, m, G.fen()));
       if (end) g.at++;
       g.fail = '';
       g.busy = false;
@@ -964,7 +975,7 @@
         G = new Chess(b),
         m = G.move(r.san);
       play.path = p.slice(0, play.at);
-      play.path.push(Review.entry(b, m, G.fen()));
+      play.path.push(createMoveRecord(b, m, G.fen()));
     }
     play.at++;
     turnBoard();
@@ -1097,7 +1108,10 @@
     }
     head(
       'Game Review',
-      [nm.w || nm.b ? (nm.w || 'White') + ' vs ' + (nm.b || 'Black') : '', Review.opening(rv.path)]
+      [
+        nm.w || nm.b ? (nm.w || 'White') + ' vs ' + (nm.b || 'Black') : '',
+        OpeningBook.findName(rv.path),
+      ]
         .filter(Boolean)
         .join(' · ') || Math.ceil(m / 2) + ' moves',
       rv.from ? 'game' : '',
@@ -1197,7 +1211,7 @@
     clear();
     const me = (rv = newRv({
         stage: 'run',
-        path: Review.build(path.map((m) => m.san)),
+        path: buildPath(path.map((m) => m.san)),
         names,
         pct: 0,
         text: rv.text,
@@ -1235,7 +1249,7 @@
         }
       }
       me.ev = ev;
-      me.out = Review.rate(me.path, ev);
+      me.out = Review.reviewGame(me.path, ev);
       me.stage = 'done';
       me.at = 0;
       if (me.from) (me.from === 'play' ? play : game).rv = me;
@@ -1272,7 +1286,7 @@
     const good = (h, x) => {
         t.ok = true;
         t.fen = fen;
-        t.last = Review.entry(e.before, m, fen);
+        t.last = createMoveRecord(e.before, m, fen);
         t.msg = [h, x];
       },
       why = cap(explainMove(e.before, uci, me.path[i - 1]?.move).reasons.join(', ')) + '.';
@@ -1286,7 +1300,7 @@
         const a = await evalAt(fen, 600);
         if (!live()) return;
         if (!a) throw Error('no result');
-        const w = Review.win(a[0].cp),
+        const w = Review.winChance(a[0].cp),
           loss = o.before - (e.color === 'w' ? w : 100 - w),
           best = formatLine(e.before, [o.best], 1);
         if (loss < 5)
@@ -2094,7 +2108,7 @@
       if (old) old.old = null;
       play = newPlay({
         stage: 'on',
-        path: Review.build(rv.path.slice(0, rv.at).map((m) => m.san)),
+        path: buildPath(rv.path.slice(0, rv.at).map((m) => m.san)),
         at: rv.at,
         flip: rv.flip,
         old,

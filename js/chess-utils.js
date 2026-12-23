@@ -27,6 +27,33 @@ ChessApp.utils = (() => {
     return new Chess(parts.join(' '));
   };
 
+  // The record kept for every move of a game. before and fen are the positions around the move.
+  const createMoveRecord = (before, move, fen) => ({
+    san: move.san,
+    from: move.from,
+    to: move.to,
+    color: move.color,
+    uci: move.from + move.to + (move.promotion || ''),
+    before,
+    fen,
+    move,
+    text: '',
+    marks: [],
+  });
+
+  // Plays moves in normal notation from the start and returns their records. Stops at an illegal move.
+  function buildPath(sans) {
+    const game = new Chess();
+    const path = [];
+    for (const san of sans) {
+      const before = game.fen();
+      const move = game.move(san);
+      if (!move) break;
+      path.push(createMoveRecord(before, move, game.fen()));
+    }
+    return path;
+  }
+
   return {
     PIECE_NAMES,
     PIECE_VALUES,
@@ -37,5 +64,7 @@ ChessApp.utils = (() => {
     positionKey,
     applyUci,
     withSideToMove,
+    createMoveRecord,
+    buildPath,
   };
 })();
