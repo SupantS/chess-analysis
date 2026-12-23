@@ -1,0 +1,55 @@
+// Reads and writes the user's data in the browser (Local Storage). Knows the saved format, including the old one.
+globalThis.ChessApp ??= {};
+
+ChessApp.storage = (() => {
+  const KEY = 'sicilian'; // keep this name: existing users have their progress under it
+
+  const asArray = (value) => (Array.isArray(value) ? value : []);
+
+  function readRaw() {
+    try {
+      return JSON.parse(localStorage.getItem(KEY) || '{}') || {};
+    } catch {
+      return {}; // blocked or unreadable: start fresh
+    }
+  }
+
+  // The saved game: {m: moves, bot, you, over, on}. Older versions stored only a list of moves in "free".
+  function readGame(raw) {
+    if (raw.play) return { ...raw.play, m: asArray(raw.play.m) };
+    const oldMoves = asArray(raw.free);
+    return oldMoves.length ? { m: oldMoves } : null;
+  }
+
+  // Returns {learned, bestScores, selected, options, game}. selected and game are null if nothing was saved.
+  function load() {
+    const raw = readRaw();
+    return {
+      learned: asArray(raw.done),
+      bestScores: { sicilian: raw.best || 0, ...raw.bests },
+      selected: raw.mix ? asArray(raw.mix) : null,
+      options: raw.opt || {},
+      game: readGame(raw),
+    };
+  }
+
+  // Returns true if the browser stored the data
+  function save({ learned, bestScores, selected, options, game }) {
+    try {
+      const data = {
+        done: learned,
+        best: bestScores.sicilian,
+        bests: bestScores,
+        mix: selected,
+        opt: options,
+        play: game,
+      };
+      localStorage.setItem(KEY, JSON.stringify(data));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  return { load, save };
+})();

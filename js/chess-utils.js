@@ -54,6 +54,22 @@ ChessApp.utils = (() => {
     return path;
   }
 
+  // How a game ended, or '' while it is still going. game: {path, over: color that resigned, if any}
+  function findEnding(game) {
+    if (game.over) return colorName(game.over) + ' resigned';
+    const fen = game.path.at(-1)?.fen;
+    if (!fen) return '';
+    const board = new Chess(fen);
+    if (board.in_checkmate()) return 'Checkmate';
+    if (board.in_stalemate()) return 'Stalemate';
+    if (board.insufficient_material()) return 'Not enough material';
+    if (board.in_draw()) return 'Fifty-move rule';
+    const last = positionKey(fen);
+    const positions = [START_FEN, ...game.path.map((record) => record.fen)];
+    const times = positions.filter((position) => positionKey(position) === last).length;
+    return times >= 3 ? 'Threefold repetition' : '';
+  }
+
   return {
     PIECE_NAMES,
     PIECE_VALUES,
@@ -66,5 +82,6 @@ ChessApp.utils = (() => {
     withSideToMove,
     createMoveRecord,
     buildPath,
+    findEnding,
   };
 })();
