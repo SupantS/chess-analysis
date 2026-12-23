@@ -6,7 +6,9 @@ It is written in HTML, CSS and plain JavaScript, without a framework, build step
 
 ## Features
 
-**Play**
+### Play
+
+![A game against the computer: the coach explains the last two moves next to the board](screenshots/play.png)
 
 - Six computer opponents, from a beginner level to Stockfish at full strength (limited to 0.9 seconds per move)
 - Two players on one board, with optional hints and a board that turns to the side to move
@@ -14,17 +16,23 @@ It is written in HTML, CSS and plain JavaScript, without a framework, build step
 - Hints, take back, resign, and stepping back through the game
 - Moves by drag and drop, by clicking, or with the keyboard
 
-**Game Review**
+### Game Review
+
+![A reviewed game: a brilliant queen sacrifice, the graph of winning chances and the graded moves](screenshots/review.png)
 
 - Reviews games played on the site, or a pasted PGN that starts from the normal position
 - Grades every move (from Brilliant to Blunder), and shows accuracy, a graph of the winning chances and the better move
 - Retry a mistake, jump to key moments, or continue the game from any position
 
-**Openings**
+### Openings
+
+![A lesson on the Yugoslav Attack: an arrow on the board shows the idea of the move](screenshots/openings.png)
 
 - 29 lessons on the Sicilian Defense, with comments, arrows and highlighted squares
 - Practice from memory, random mixed practice and a 10-question quiz
 - Explore: play White, and Black answers from the lessons, or with Stockfish once you leave them
+
+### Saved data
 
 Progress, settings and the current game are saved in the browser's Local Storage. There are no accounts, and games are not uploaded.
 
