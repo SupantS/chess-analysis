@@ -437,12 +437,33 @@ module.exports = {
   },
   'same-game-twice': {
     async run(p) {
+      const card = async (label) =>
+        p.note(
+          label,
+          await p.run(() =>
+            document.querySelector('#card').hidden
+              ? 'hidden'
+              : document.querySelector('#card-t').textContent,
+          ),
+        );
       await twoPlayers(p);
       await p.move(MATE);
+      await card('first game');
       await p.click('#c-new');
       await p.click('#pstart');
       await p.move(MATE);
-      await p.snap('no card the second time (known issue 5)');
+      await p.snap('card again for the same moves');
+      await card('second game');
+      await p.click('#c-no');
+      await card('closed');
+      await p.click('#xprev');
+      await p.click('#xnext');
+      await card('still closed after looking back');
+      await p.go('openings');
+      await p.go('play');
+      await card('still closed on return');
+      await p.reload();
+      await card('still closed after reload');
     },
   },
   'drag-and-select': {

@@ -86,6 +86,7 @@ ChessApp.state = (() => {
     if (data.mode === 'play' && data.play.stage === 'on') return data.play;
     return data.mode === 'white' ? data.explore : null;
   }
+  // Tells apart the ends of games. A new move forgets a closed card, so that the same moves in a new game show it again.
   const gameKey = (mode, game) => mode + game.path.map((m) => m.san).join(' ') + (game.over || '');
   const isCardClosed = () => data.cardClosedFor === gameKey(data.mode, playedGame());
   const lessonPool = () => data.opening.own.filter((l) => data.selectedLessons.has(l.id));
@@ -210,7 +211,10 @@ ChessApp.state = (() => {
   // Shows the next move. record: a new move that replaces everything after this point, or null to replay.
   function playMove(record) {
     const { play } = data;
-    if (record) play.path = [...play.path.slice(0, play.at), record];
+    if (record) {
+      play.path = [...play.path.slice(0, play.at), record];
+      data.cardClosedFor = '';
+    }
     play.at++;
     faceSideToMove();
     resetBoard();
@@ -219,6 +223,7 @@ ChessApp.state = (() => {
   function addComputerMove(game, record) {
     const wasAtEnd = game.at === game.path.length;
     game.path.push(record);
+    data.cardClosedFor = '';
     if (wasAtEnd) game.at++;
     game.fail = '';
     game.busy = false;
@@ -476,6 +481,7 @@ ChessApp.state = (() => {
   }
   function addExploreMove(game, record) {
     game.path.push(record);
+    data.cardClosedFor = '';
     resetBoard();
   }
   // changes: opts, wait or fail

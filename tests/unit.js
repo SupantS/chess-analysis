@@ -202,6 +202,50 @@ const tests = {
     a.state.resign();
     assert.equal(a.state.winner(a.state.play), 'b');
   },
+  'a closed card stays closed, but not for a new game with the same moves'() {
+    const mate = ['e4', 'e5', 'Qh5', 'Nc6', 'Bc4', 'Nf6', 'Qxf7#'];
+    const a = start(),
+      { state } = a;
+    twoPlayers(a);
+    a.play(...mate);
+    assert(!state.isCardClosed());
+    state.closeCard();
+    assert(state.isCardClosed());
+    state.goTo(3);
+    state.goTo(7);
+    assert(state.isCardClosed(), 'looking back');
+    state.goTo(6);
+    state.playMove(null);
+    assert(state.isCardClosed(), 'replaying the same move');
+    state.openGameSetup();
+    state.startGame();
+    a.play(...mate);
+    assert(!state.isCardClosed(), 'new game');
+    state.closeCard();
+    state.openGameSetup();
+    state.restoreOldGame();
+    assert(state.isCardClosed(), 'restored game');
+    state.closeCard();
+    state.takeBack();
+    a.play('Qxf7#');
+    assert(!state.isCardClosed(), 'ended again');
+    state.openExplore();
+    const move = state.play.path[0];
+    state.addExploreMove(state.explore, move);
+    state.closeCard();
+    assert(state.isCardClosed());
+    state.openExplore();
+    state.addExploreMove(state.explore, move);
+    assert(!state.isCardClosed(), 'new game in Explore');
+    state.chooseSide('w');
+    state.choosePlayers(true);
+    state.startGame();
+    state.addComputerMove(state.play, move);
+    state.closeCard();
+    state.startGame();
+    state.addComputerMove(state.play, move);
+    assert(!state.isCardClosed(), 'computer move');
+  },
   'selecting work to drop'() {
     const a = start();
     a.state.startGame();
