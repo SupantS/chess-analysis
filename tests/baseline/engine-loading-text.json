@@ -1,0 +1,61 @@
+{
+ "steps": [
+  {
+   "label": "play the computer",
+   "value": {
+    "wasShown": true,
+    "now": "White to movePlay a move and I will tell you what I think of it.",
+    "thinking": 1,
+    "workers": 1
+   }
+  },
+  {
+   "label": "play as Black",
+   "value": {
+    "wasShown": true,
+    "now": "Good luckKnight starts.",
+    "thinking": 1,
+    "workers": 1
+   }
+  },
+  {
+   "label": "two players",
+   "value": {
+    "wasShown": true,
+    "now": "White to movePlay a move and I will tell you what I think of it.",
+    "thinking": 1,
+    "workers": 1
+   }
+  },
+  {
+   "label": "review",
+   "value": {
+    "wasShown": true,
+    "now": "Reviewing the gameChecked 1 of 34 positions",
+    "thinking": 1,
+    "workers": 1
+   }
+  },
+  {
+   "label": "explore",
+   "value": {
+    "wasShown": true,
+    "now": "1.h4This move is not in the course. Stockfish is thinking for Black.",
+    "thinking": 1,
+    "workers": 1
+   }
+  }
+ ],
+ "errors": [],
+ "engine": [
+  "fetch engine/stockfish.wasm",
+  "worker engine/stockfish.js#blob",
+  "uci",
+  "setoption name Hash value 32",
+  "isready",
+  "setoption name MultiPV value 1",
+  "position fen rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+  "setoption name UCI_LimitStrength value false",
+  "go movetime 600"
+ ]
+}

@@ -12,7 +12,7 @@
    "name": "You vs Rook",
    "goal": "Level 1800",
    "tabs": "",
-   "say": "<div class=\"ava\"><svg p 1l9grb2></div><div class=\"bub \"><b><span>Loading Stockfish 100% (7 MB, first time only)</span></b>You can keep playing while it loads.</div>",
+   "say": "<div class=\"ava\"><svg p 1l9grb2></div><div class=\"bub \"><b><span>White to move</span></b>Play a move and I will tell you what I think of it.</div>",
    "extra": "<div><label class=\"sw\"><span>Coach<small>Explains every move as you play</small></span><input type=\"checkbox\" role=\"switch\" id=\"o-coach\" checked=\"\"></label><label class=\"sw\"><span>Evaluation bar<small>Shows who is ahead</small></span><input type=\"checkbox\" role=\"switch\" id=\"o-bar\" checked=\"\"></label></div>",
    "moves": "",
    "nav": "<button class=\"b i\" id=\"xfirst\" aria-label=\"First move\" title=\"First move\" disabled=\"\"><svg ic 168g9t4></button><button class=\"b i\" id=\"xprev\" aria-label=\"Back\" title=\"Back\" disabled=\"\"><svg ic mnz3nu></button><button class=\"b i\" id=\"xnext\" aria-label=\"Forward\" title=\"Forward\" disabled=\"\"><svg ic 1em206r></button><button class=\"b i\" id=\"xlast\" aria-label=\"Last move\" title=\"Last move\" disabled=\"\"><svg ic 1tvd014></button><button class=\"b i\" id=\"xflip\" aria-label=\"Flip board\" title=\"Flip board\"><svg ic semxgp></button><button class=\"b \" id=\"phint\">Hint</button><button class=\"b \" id=\"pundo\" disabled=\"\">Take back</button><button class=\"b \" id=\"presign\" disabled=\"\">Resign</button>",

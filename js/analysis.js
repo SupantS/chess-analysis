@@ -33,7 +33,11 @@ ChessApp.analysis = (() => {
         }
       });
     } finally {
-      percent = null; // also after a failure, so that the page can show the error
+      // The loading text goes away at once, also after a failure, so that the page can show the error
+      if (percent !== null) {
+        percent = null;
+        onProgress();
+      }
     }
   }
 

@@ -91,6 +91,50 @@ async function silentEngine(page) {
   return out;
 }
 
+// The loading text must go away by itself on every screen that waits for the engine
+async function loadingText(page) {
+  const out = [];
+  const isLoading = () => document.querySelector('#say').innerText.includes('Loading Stockfish');
+  const check = async (name, address, start) => {
+    await page.run(() => {
+      location.hash = 'play';
+      localStorage.clear();
+    });
+    await page.reload();
+    await page.until('page', () => !!document.querySelector('#pstart'));
+    await page.run((to) => {
+      location.hash = to;
+    }, address);
+    await wait(100);
+    await start();
+    await page.until('loading text', isLoading);
+    await page.until(
+      'loading text gone',
+      () => !document.querySelector('#say').innerText.includes('Loading Stockfish'),
+    );
+    const [text, workers] = await page.run(() => [
+      document.querySelector('#say').innerText.replace(/\n/g, ' '),
+      __T.workers.length,
+    ]);
+    if (workers !== 1) throw Error(`${name}: ${workers} workers`);
+    out.push(`Loading text gone without a move, ${name}: "${text.slice(0, 60)}"`);
+  };
+  await check('computer', '#play', () => page.press('#pstart'));
+  await check('two players', '#play', async () => {
+    await page.press('[data-tab=both]');
+    await page.press('#pstart');
+  });
+  await check('review', '#review', async () => {
+    await page.run((text) => __T.type('#pgn', text), GAME);
+    await page.press('#rvpgn');
+  });
+  await check('explore', '#sicilian', async () => {
+    await page.press('[data-tab=white]');
+    await page.play('h2', 'h4');
+  });
+  return out;
+}
+
 // The internet connection fails during the download of the real engine, then comes back
 const brokenDownload = (kind) =>
   async function (page, control) {
@@ -133,6 +177,7 @@ const brokenDownload = (kind) =>
   await Promise.all(
     [
       [normalUse, 0],
+      [loadingText, 0],
       [silentEngine, 3],
       [brokenDownload('drop'), 4, 'droppedDownload'],
       [brokenDownload('stall'), 4, 'stalledDownload'],

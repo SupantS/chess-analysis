@@ -837,6 +837,62 @@ module.exports = {
       p.note('workers later', await p.run(countWorkers));
     },
   },
+  // The engine is loaded but never finishes its first answer, so nothing else redraws the page
+  'engine-loading-text': {
+    async run(p) {
+      const load = async (label, start) => {
+        await p.run(() => {
+          __T.hold = true;
+          __T.texts = [];
+          new MutationObserver(() => {
+            const text = document.querySelector('#say').textContent;
+            __T.texts.push(/Loading Stockfish/.test(text) ? 'loading' : text);
+          }).observe(document.querySelector('#say'), { childList: true });
+        });
+        await start();
+        p.note(
+          label,
+          await p.run(async () => {
+            for (let i = 0; i < 200 && !__T.log.some((line) => line.startsWith('go')); i++)
+              await __T.sleep(10);
+            await __T.sleep(30);
+            return {
+              wasShown: __T.texts.includes('loading'),
+              now: document.querySelector('#say').textContent,
+              thinking: __T.busy,
+              workers: __T.workers.length,
+            };
+          }),
+        );
+      };
+      const press = (s) => p.run((s) => document.querySelector(s).click(), s);
+      const fresh = async () => {
+        await p.run(() => localStorage.clear());
+        await p.reload();
+      };
+      await p.open();
+      await load('play the computer', () => press('#pstart'));
+      await fresh();
+      await p.click('[data-side=b]');
+      await load('play as Black', () => press('#pstart'));
+      await fresh();
+      await p.click('[data-tab=both]');
+      await load('two players', () => press('#pstart'));
+      await fresh();
+      await p.go('review');
+      await p.run((t) => __T.type('#pgn', t), OPERA);
+      await load('review', () => press('#rvpgn'));
+      await fresh();
+      await p.go('sicilian');
+      await p.click('[data-tab=white]');
+      await load('explore', () =>
+        p.run(() => {
+          __T.tap('h2');
+          __T.tap('h4');
+        }),
+      );
+    },
+  },
   'engine-download-breaks': {
     async run(p) {
       await p.open();
