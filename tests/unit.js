@@ -242,6 +242,18 @@ const tests = {
     assert(record);
     assert.equal(a.state.bestScores.sicilian, 10);
   },
+  'the views know nothing about state, engine and saving'() {
+    const allowed = {
+      'js/board-view.js': ['boardView', 'explain', 'review', 'utils'],
+      'js/ui.js': ['boardView', 'ui', 'utils'],
+    };
+    for (const [file, names] of Object.entries(allowed)) {
+      const code = read(file).replace(/\/\/.*/g, '');
+      const used = new Set([...code.matchAll(/ChessApp\.(\w+)/g)].map((m) => m[1]));
+      assert.deepEqual([...used].sort(), names, file);
+      assert(!/=\s*ChessApp\s*;|localStorage|new Worker|postMessage|location\b/.test(code), file);
+    }
+  },
   'state can only be changed through its functions'() {
     const { state } = start();
     assert.throws(() => {

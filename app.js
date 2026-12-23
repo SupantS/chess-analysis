@@ -1,14 +1,6 @@
 'use strict';
 {
   const $ = (id) => document.getElementById(id);
-  const ic = (d) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
-  const IC = {
-    first: ic('<path d="M6 5v14M18 5l-8 7 8 7"/>'),
-    prev: ic('<path d="M15 5l-7 7 7 7"/>'),
-    next: ic('<path d="M9 5l7 7-7 7"/>'),
-    last: ic('<path d="M18 5v14M6 5l8 7-8 7"/>'),
-    flip: ic('<path d="M7 20V5M3 9l4-4 4 4M17 4v15M13 15l4 4 4-4"/>'),
-  };
   const cap = (s) => s && s[0].toUpperCase() + s.slice(1),
     low = (s) => s[0].toLowerCase() + s.slice(1);
   const {
@@ -24,8 +16,19 @@
     escapeHtml,
   } = ChessApp.utils;
   const { describeScore, formatLine, explainMove } = ChessApp.explain;
-  const { state, storage, analysis, boardView } = ChessApp;
-  const { GRADES, gradeBadge, pieceSvg, miniBoard, shortScore } = boardView;
+  const { state, storage, analysis, boardView, ui } = ChessApp;
+  const { GRADES, gradeBadge, pieceSvg, miniBoard } = boardView;
+  const {
+    button,
+    iconButton,
+    toggle,
+    showHeader,
+    showTabs,
+    showMessage,
+    showMoves,
+    showContent,
+    showButtons,
+  } = ui;
   const OpeningBook = ChessApp.openingBook;
   const Review = ChessApp.review;
 
@@ -125,25 +128,12 @@
   // Saves everything. If the browser refuses, the site goes on and says so until a later save works.
   function save() {
     const problem = storage.save(state.snapshot());
-    if (problem !== saveProblem) showSaveProblem(problem);
+    if (problem !== saveProblem) ui.showSaveProblem(problem);
     saveProblem = problem;
   }
-  function showSaveProblem(problem) {
-    const reasons = {
-      full: "This browser's storage is full. Free some space, then make another move or change to try again.",
-      blocked:
-        'This browser does not let the site store data. Allow site data for this page, or leave private browsing.',
-    };
-    $('notice').hidden = !problem;
-    $('notice').innerHTML = problem
-      ? `<b>Not saved</b> You can keep playing, but recent changes will be lost when you close or reload this page. ${reasons[problem]}`
-      : '';
-  }
-
   // Things that only matter while something is on the screen
   let timer = 0; // the next automatic move
   let saveProblem = ''; // why the last save failed, or ''
-  let confirming = 0; // which button waits for a second click: 1 Resign, 2 Reset progress
   const drilling = state.isPractising;
   const view = state.viewedGame;
   const cue = () => state.lesson.cue || (state.lesson.sys || [state.lesson.name]).join(' › ');
@@ -274,45 +264,8 @@
   }
 
   // ---------- drawing ----------
-  const NOTE = ['brilliant', 'great', 'inaccuracy', 'mistake', 'miss', 'blunder'],
-    KEYS = ['brilliant', 'great', 'mistake', 'miss', 'blunder'],
+  const KEYS = ['brilliant', 'great', 'mistake', 'miss', 'blunder'],
     BAD = ['inaccuracy', 'mistake', 'miss', 'blunder'];
-  const B = (id, t, c = '', d) =>
-      `<button class="b ${c}" id="${id}" ${d ? 'disabled' : ''}>${t}</button>`,
-    I = (id, n, d) =>
-      `<button class="b i" id="${id}" aria-label="${n}" title="${n}" ${d ? 'disabled' : ''}>${IC[id.slice(1)]}</button>`;
-  const say = (b, p, o = {}) => {
-    $('say').innerHTML = b
-      ? `<div class="ava">${pieceSvg({ type: 'n', color: 'w' })}</div><div class="bub ${o.bad ? 'bad' : ''}"><b>${o.c ? gradeBadge(o.c) : ''}<span>${escapeHtml(b)}</span>${o.ev ? `<span class="chip ${o.ev.cp >= 0 ? 'w' : ''}">${shortScore(o.ev)}</span>` : ''}</b>${escapeHtml(p || '')}</div>`
-      : '';
-  };
-  const head = (n, g, back) => {
-    $('name').textContent = n;
-    $('goal').textContent = g || '';
-    $('back').hidden = !back;
-    $('back').dataset.to = back || '';
-  };
-  const tabs = (a, on) => {
-    $('tabs').hidden = !a.length;
-    $('tabs').innerHTML = a
-      .map(([k, t]) => `<button data-tab="${k}" aria-pressed="${k === on}">${t}</button>`)
-      .join('');
-  };
-  function moveList(ms, at, grade, off) {
-    let h = '';
-    for (let i = 0; i < ms.length; i += 2) {
-      h += `<div><span>${i / 2 + 1}.</span>`;
-      for (const j of [i, i + 1])
-        if (ms[j]) {
-          const c = grade?.(j);
-          h += `<button data-p="${j + 1}" class="${j + 1 === at ? 'on' : ''}" ${off ? 'disabled' : ''}>${ms[j].san}${c && NOTE.includes(c) ? gradeBadge(c) : ''}</button>`;
-        }
-      h += '</div>';
-    }
-    $('moves').innerHTML = h;
-    const on = $('moves').querySelector('.on');
-    $('moves').scrollTop = on ? on.offsetTop - $('moves').offsetTop - 50 : 0;
-  }
   function isFlipped() {
     const game = view();
     if (game) return game.flip;
@@ -323,7 +276,11 @@
   }
   // Draws the whole screen from the state. Changes nothing and starts nothing.
   function draw() {
-    document.body.dataset.mode = state.mode;
+    const { mode, review } = state;
+    let section = 'openings';
+    if (mode === 'play' || (mode === 'review' && review.from === 'play')) section = 'play';
+    else if (mode === 'review' && !review.from) section = 'review';
+    ui.showMode(mode, section);
     const q = cur(),
       fen = pos(),
       g = new Chess(fen),
@@ -373,19 +330,7 @@
     });
     boardView.showPlayers(g, flip, players());
     showEvaluation(fen, flip, V);
-    const sec =
-      state.mode === 'play' || (state.mode === 'review' && state.review.from === 'play')
-        ? 'play'
-        : state.mode === 'review' && !state.review.from
-          ? 'review'
-          : 'openings';
-    for (const s of ['play', 'review', 'openings'])
-      s === sec
-        ? $('s-' + s).setAttribute('aria-current', 'page')
-        : $('s-' + s).removeAttribute('aria-current');
-    $('extra').innerHTML = $('nav').innerHTML = $('moves').innerHTML = '';
-    say();
-    tabs([]);
+    ui.clearPanel();
     ({
       play: playPanel,
       review: reviewPanel,
@@ -398,19 +343,7 @@
       learn: lessonPanel,
       drill: lessonPanel,
     })[state.mode](last, t);
-    if (state.promotion)
-      $('extra').innerHTML =
-        '<p class="cap2">Promote the pawn to</p><div class="opts small">' +
-        [
-          ['q', 'Queen'],
-          ['r', 'Rook'],
-          ['b', 'Bishop'],
-          ['n', 'Knight'],
-          ['', 'Cancel'],
-        ]
-          .map(([k, n]) => `<button data-q="${k}">${n}</button>`)
-          .join('') +
-        '</div>';
+    if (state.promotion) ui.showPromotion();
     card();
   }
   // Who sits on which side: {name, piece, thinking} for White and Black
@@ -493,50 +426,56 @@
   }
 
   // ---------- Play ----------
-  const sw = (id, on, t, s) =>
-    `<label class="sw"><span>${t}<small>${s}</small></span><input type="checkbox" role="switch" id="${id}" ${on ? 'checked' : ''}></label>`;
   const both = () => (state.play.stage === 'on' ? state.play.bot === null : !state.options.vs);
   const switches = () =>
-    sw('o-coach', state.options.coach, 'Coach', 'Explains every move as you play') +
-    sw('o-bar', state.options.bar, 'Evaluation bar', 'Shows who is ahead') +
+    toggle('o-coach', state.options.coach, 'Coach', 'Explains every move as you play') +
+    toggle('o-bar', state.options.bar, 'Evaluation bar', 'Shows who is ahead') +
     (both()
-      ? sw('o-hint', state.options.hint, 'Hints', 'Adds a button that shows a good move') +
-        sw('o-flip', state.options.flip, 'Auto-flip board', 'Turns the board to the side to move')
+      ? toggle('o-hint', state.options.hint, 'Hints', 'Adds a button that shows a good move') +
+        toggle(
+          'o-flip',
+          state.options.flip,
+          'Auto-flip board',
+          'Turns the board to the side to move',
+        )
       : '');
   function playPanel(last) {
     if (state.play.stage === 'setup') {
-      head(
+      showHeader(
         'Play chess',
         state.options.vs
           ? 'Choose an opponent and start.'
           : 'Move both sides, on your own or with a friend.',
       );
-      tabs(
+      showTabs(
         [
           ['vs', 'Computer'],
           ['both', 'Two players'],
         ],
         state.options.vs ? 'vs' : 'both',
       );
-      $('extra').innerHTML =
+      showContent(
         '<div class="stack">' +
-        (state.options.vs
-          ? `<div class="bots">${BOTS.map((b, i) => `<button data-bot="${i}" aria-pressed="${i === state.options.bot}"><span class="ava">${pieceSvg({ type: b.p, color: 'b' })}</span><b>${b.name}</b>${b.lvl}</button>`).join('')}</div><div class="seg" role="group" aria-label="Your color">${[
-              ['w', 'White'],
-              ['r', 'Random'],
-              ['b', 'Black'],
-            ]
-              .map(
-                ([k, n]) =>
-                  `<button data-side="${k}" aria-pressed="${state.options.side === k}">${n}</button>`,
-              )
-              .join('')}</div>`
-          : '') +
-        '<div>' +
-        switches() +
-        '</div></div>';
-      $('nav').innerHTML =
-        B('pstart', 'Play', 'go big') + (state.play.old ? B('pback', 'Restore last game') : '');
+          (state.options.vs
+            ? `<div class="bots">${BOTS.map((b, i) => `<button data-bot="${i}" aria-pressed="${i === state.options.bot}"><span class="ava">${pieceSvg({ type: b.p, color: 'b' })}</span><b>${b.name}</b>${b.lvl}</button>`).join('')}</div><div class="seg" role="group" aria-label="Your color">${[
+                ['w', 'White'],
+                ['r', 'Random'],
+                ['b', 'Black'],
+              ]
+                .map(
+                  ([k, n]) =>
+                    `<button data-side="${k}" aria-pressed="${state.options.side === k}">${n}</button>`,
+                )
+                .join('')}</div>`
+            : '') +
+          '<div>' +
+          switches() +
+          '</div></div>',
+      );
+      showButtons(
+        button('pstart', 'Play', 'go big') +
+          (state.play.old ? button('pback', 'Restore last game') : ''),
+      );
       return;
     }
     const n = state.play.path.length,
@@ -546,19 +485,20 @@
       name = OpeningBook.findName(state.play.path.slice(0, state.play.at)),
       G = new Chess(pos()),
       turn = G.turn();
-    head(
+    showHeader(
       bot ? 'You vs ' + bot.name : 'Two players',
       name || (bot ? bot.lvl : 'Step back at any time to try another line.'),
     );
     const showEnd = end && state.isAtEnd();
     let foe = '';
-    if (loadingText()) say(loadingText(), 'You can keep playing while it loads.');
-    else if (state.play.fail) say('Stockfish is not available', state.play.fail, { bad: true });
+    if (loadingText()) showMessage(loadingText(), 'You can keep playing while it loads.');
+    else if (state.play.fail)
+      showMessage('Stockfish is not available', state.play.fail, { bad: true });
     else if (state.options.coach) {
       const tell = (j, spoil) => {
         const e = state.play.path[j];
         if (e.g)
-          say(
+          showMessage(
             e.san + ' is ' + GRADES[e.g.c][2],
             describe(state.play.path, j, e.g, e.ev[0], e.ev[1], spoil),
             {
@@ -567,10 +507,10 @@
               bad: BAD.includes(e.g.c),
             },
           );
-        else say(moveNumber(j) + e.san, 'Looking at this move');
+        else showMessage(moveNumber(j) + e.san, 'Looking at this move');
       };
       if (!last)
-        say(
+        showMessage(
           bot && state.play.you === 'b' ? 'Good luck' : colorName(turn) + ' to move',
           bot && state.play.you === 'b'
             ? bot.name + ' starts.'
@@ -583,34 +523,36 @@
         foe = `<div class="foe">${e.g ? gradeBadge(e.g.c) : ''}<div><b>${bot.name} played ${moveNumber(i)}${e.san}</b><br>${e.g ? escapeHtml(describe(state.play.path, i, e.g, e.ev[0], e.ev[1], showEnd)).replace(/\n/g, ' ') : 'Looking at this move'}</div></div>`;
       } else tell(i, !bot || last.color === state.play.you);
     }
-    $('extra').innerHTML =
+    showContent(
       foe +
-      (state.hintMove && state.hintLevel
-        ? `<p class="cap2" style="margin-top:8px">Hint: ${escapeHtml(formatLine(pos(), [state.hintMove], 1))}. ${escapeHtml(cap(explainMove(pos(), state.hintMove, last?.move)?.reasons.join(', ') || ''))}.</p>`
-        : '') +
-      `<div>${switches()}</div>`;
-    moveList(
+        (state.hintMove && state.hintLevel
+          ? `<p class="cap2" style="margin-top:8px">Hint: ${escapeHtml(formatLine(pos(), [state.hintMove], 1))}. ${escapeHtml(cap(explainMove(pos(), state.hintMove, last?.move)?.reasons.join(', ') || ''))}.</p>`
+          : '') +
+        `<div>${switches()}</div>`,
+    );
+    showMoves(
       state.play.path,
       state.play.at,
       state.options.coach ? (j) => state.play.path[j].g?.c : null,
     );
-    $('nav').innerHTML =
-      I('xfirst', 'First move', !state.play.at) +
-      I('xprev', 'Back', !state.play.at) +
-      I('xnext', 'Forward', state.isAtEnd()) +
-      I('xlast', 'Last move', state.isAtEnd()) +
-      I('xflip', 'Flip board') +
-      (state.play.fail ? B('pretry', 'Try again', 'go') : '') +
-      (end
-        ? B('pnew', 'New game') + B('greview', 'Game Review', 'go', n < 2)
-        : bot
-          ? B('phint', 'Hint', '', !target()) +
-            B('pundo', 'Take back', '', n < (state.play.you === 'w' ? 1 : 2)) +
-            B('presign', 'Resign', '', !n)
-          : (state.options.hint ? B('phint', 'Hint', '', !target()) : '') +
-            B('pundo', 'Take back', '', !n) +
-            B('pnew', 'New game') +
-            B('finish', 'Finish', 'go', n < 2));
+    showButtons(
+      iconButton('xfirst', 'First move', !state.play.at) +
+        iconButton('xprev', 'Back', !state.play.at) +
+        iconButton('xnext', 'Forward', state.isAtEnd()) +
+        iconButton('xlast', 'Last move', state.isAtEnd()) +
+        iconButton('xflip', 'Flip board') +
+        (state.play.fail ? button('pretry', 'Try again', 'go') : '') +
+        (end
+          ? button('pnew', 'New game') + button('greview', 'Game Review', 'go', n < 2)
+          : bot
+            ? button('phint', 'Hint', '', !target()) +
+              button('pundo', 'Take back', '', n < (state.play.you === 'w' ? 1 : 2)) +
+              button('presign', 'Resign', '', !n)
+            : (state.options.hint ? button('phint', 'Hint', '', !target()) : '') +
+              button('pundo', 'Take back', '', !n) +
+              button('pnew', 'New game') +
+              button('finish', 'Finish', 'go', n < 2)),
+    );
   }
   function startPlay() {
     halt();
@@ -702,35 +644,21 @@
 
   // ---------- the card shown when a game ends ----------
   function card() {
-    const g = state.playedGame(),
-      el = $('card');
-    let on = false,
-      end = '';
-    if (g && !state.promotion && (g.path.length > 1 || g.over)) {
-      end = findEnding(g);
-      on =
-        state.cardOpen ||
-        (end && (state.mode === 'white' || state.isAtEnd()) && !state.isCardClosed());
-    }
-    if (!on) {
-      el.hidden = true;
+    const g = state.playedGame();
+    const canShow = g && !state.promotion && (g.path.length > 1 || g.over);
+    const end = canShow ? findEnding(g) : '';
+    const isFinalPosition = state.mode === 'white' || state.isAtEnd();
+    if (!canShow || !(state.cardOpen || (end && isFinalPosition && !state.isCardClosed()))) {
+      ui.hideCard();
       return;
     }
-    const was = el.hidden,
-      w = state.winner(g),
-      me = state.mode === 'white' ? 'w' : g.bot !== null ? g.you : '',
-      t = !end
-        ? 'Game finished'
-        : !w
-          ? 'Draw'
-          : me
-            ? w === me
-              ? 'You won!'
-              : 'You lost'
-            : colorName(w) + ' won';
-    el.hidden = false;
-    el.innerHTML = `<button class="x" id="c-no" aria-label="Close">×</button><h2 id="card-t">${t}</h2><p class="${g.err ? 'bad' : ''}">${g.err ? escapeHtml(g.err) : (end ? end + '. ' : '') + (g.path.length > 1 ? 'See which moves were good and where the game turned.' : '')}</p>${g.path.length > 1 ? `<button class="b go big" id="c-yes">${g.err ? 'Try again' : 'Game Review'}</button>` : ''}<button class="b" id="c-new">New game</button>`;
-    if (was) ($('c-yes') || $('c-new')).focus({ preventScroll: true });
+    ui.showCard({
+      end,
+      winner: state.winner(g),
+      you: state.mode === 'white' ? 'w' : g.bot !== null ? g.you : '',
+      error: g.err,
+      canReview: g.path.length > 1,
+    });
   }
   function gameReview() {
     const g = state.playedGame(),
@@ -789,20 +717,22 @@
     const m = state.review.path.length,
       nm = state.review.names || {};
     if (state.review.stage === 'setup') {
-      head('Game Review', 'Paste a game from chess.com or Lichess.');
-      if (state.review.err) say('Could not review this game', state.review.err, { bad: true });
+      showHeader('Game Review', 'Paste a game from chess.com or Lichess.');
+      if (state.review.err)
+        showMessage('Could not review this game', state.review.err, { bad: true });
       else
-        say(
+        showMessage(
           'Which game shall we look at?',
           'I check every move, show the good and bad ones, and what to play instead. Games you play here offer a review when they end.',
         );
-      $('extra').innerHTML =
-        `<label for="pgn">Game PGN</label><textarea id="pgn" rows="7" placeholder="1. e4 c5 2. Nf3 d6 ..." spellcheck="false"></textarea>${sw('spd', state.review.deep, 'Deep review', 'About 1 second per position instead of 0.3')}`;
+      showContent(
+        `<label for="pgn">Game PGN</label><textarea id="pgn" rows="7" placeholder="1. e4 c5 2. Nf3 d6 ..." spellcheck="false"></textarea>${toggle('spd', state.review.deep, 'Deep review', 'About 1 second per position instead of 0.3')}`,
+      );
       $('pgn').value = state.review.text;
-      $('nav').innerHTML = B('rvpgn', 'Start review', 'go big');
+      showButtons(button('rvpgn', 'Start review', 'go big'));
       return;
     }
-    head(
+    showHeader(
       'Game Review',
       [
         nm.w || nm.b ? (nm.w || 'White') + ' vs ' + (nm.b || 'Black') : '',
@@ -813,38 +743,41 @@
       state.review.from ? 'game' : '',
     );
     if (state.review.stage === 'run') {
-      say('Reviewing the game', loadingText() || state.review.msg);
-      $('extra').innerHTML =
-        `<div class="bar" role="progressbar" aria-label="Progress" aria-valuenow="${state.review.pct}"><i style="width:${state.review.pct}%"></i></div>`;
-      moveList(state.review.path, state.review.at, null, true);
-      $('nav').innerHTML = B('rvstop', 'Cancel');
+      showMessage('Reviewing the game', loadingText() || state.review.msg);
+      showContent(
+        `<div class="bar" role="progressbar" aria-label="Progress" aria-valuenow="${state.review.pct}"><i style="width:${state.review.pct}%"></i></div>`,
+      );
+      showMoves(state.review.path, state.review.at, null, true);
+      showButtons(button('rvstop', 'Cancel'));
       return;
     }
     const i = state.review.at - 1,
       o = state.review.out.moves[i],
       t = state.review.try;
     if (t) {
-      say(
+      showMessage(
         t.msg ? t.msg[0] : 'Find a better move than ' + state.review.path[i].san,
         t.msg
           ? t.msg[1]
           : 'You play ' + colorName(state.review.path[i].color) + '. Move on the board.',
         { bad: t.msg?.[2], c: t.ok ? 'best' : '' },
       );
-      $('nav').innerHTML = t.ok
-        ? B('rvkey', 'Next key moment') + B('rvshow', 'Back to review', 'go')
-        : B('hint', 'Hint', '', t.wait) + B('rvshow', 'Show the answer');
+      showButtons(
+        t.ok
+          ? button('rvkey', 'Next key moment') + button('rvshow', 'Back to review', 'go')
+          : button('hint', 'Hint', '', t.wait) + button('rvshow', 'Show the answer'),
+      );
       return;
     }
     const a = state.review.out.acc,
       f = (x) => (x === null ? '-' : x.toFixed(1)),
       more = state.review.out.moves.some((x, j) => j >= state.review.at && KEYS.includes(x.c)),
       ctl =
-        I('xfirst', 'First move', !state.review.at) +
-        I('xprev', 'Back', !state.review.at) +
-        I('xnext', 'Forward', state.review.at >= m) +
-        I('xlast', 'Last move', state.review.at >= m) +
-        I('xflip', 'Flip board');
+        iconButton('xfirst', 'First move', !state.review.at) +
+        iconButton('xprev', 'Back', !state.review.at) +
+        iconButton('xnext', 'Forward', state.review.at >= m) +
+        iconButton('xlast', 'Last move', state.review.at >= m) +
+        iconButton('xflip', 'Flip board');
     if (!state.review.at) {
       const worst = state.review.out.moves.reduce(
           (b, x, j) => (x.loss > (b < 0 ? 9.99 : state.review.out.moves[b].loss) ? j : b),
@@ -853,7 +786,7 @@
         cnt = (c, s) =>
           state.review.out.moves.filter((x, j) => x.c === c && state.review.path[j].color === s)
             .length;
-      say(
+      showMessage(
         'Here is how the game went',
         (worst < 0
           ? 'No clear mistakes in this game.'
@@ -867,25 +800,29 @@
           describeResult(state.review.ev[m][0]) +
           '.',
       );
-      $('extra').innerHTML =
+      showContent(
         graph() +
-        `<table class="sum" style="margin-top:10px"><thead><tr><th></th><th scope="col">${escapeHtml(nm.w || 'White')}</th><th scope="col">${escapeHtml(nm.b || 'Black')}</th></tr></thead><tbody><tr class="acc"><th scope="row">Accuracy</th><td><b>${f(a.w)}</b></td><td><b class="k">${f(a.b)}</b></td></tr>` +
-        Object.keys(GRADES)
-          .map((c) => [c, cnt(c, 'w'), cnt(c, 'b')])
-          .filter((x) => x[1] + x[2])
-          .map(
-            ([c, w, b]) =>
-              `<tr><th scope="row"><span>${gradeBadge(c)}${GRADES[c][1]}</span></th><td>${w}</td><td>${b}</td></tr>`,
-          )
-          .join('') +
-        '</tbody></table>';
-      $('nav').innerHTML =
-        B('vnext', 'Start', 'go big') +
-        (state.review.from ? B('rvback', 'Back to game') : B('rvnew', 'Review another game')) +
-        B('rvkey', 'Key moments', '', !more);
+          `<table class="sum" style="margin-top:10px"><thead><tr><th></th><th scope="col">${escapeHtml(nm.w || 'White')}</th><th scope="col">${escapeHtml(nm.b || 'Black')}</th></tr></thead><tbody><tr class="acc"><th scope="row">Accuracy</th><td><b>${f(a.w)}</b></td><td><b class="k">${f(a.b)}</b></td></tr>` +
+          Object.keys(GRADES)
+            .map((c) => [c, cnt(c, 'w'), cnt(c, 'b')])
+            .filter((x) => x[1] + x[2])
+            .map(
+              ([c, w, b]) =>
+                `<tr><th scope="row"><span>${gradeBadge(c)}${GRADES[c][1]}</span></th><td>${w}</td><td>${b}</td></tr>`,
+            )
+            .join('') +
+          '</tbody></table>',
+      );
+      showButtons(
+        button('vnext', 'Start', 'go big') +
+          (state.review.from
+            ? button('rvback', 'Back to game')
+            : button('rvnew', 'Review another game')) +
+          button('rvkey', 'Key moments', '', !more),
+      );
       return;
     }
-    say(
+    showMessage(
       state.review.path[i].san + ' is ' + GRADES[o.c][2],
       describe(state.review.path, i, o, state.review.ev[i], state.review.ev[i + 1]),
       {
@@ -894,18 +831,20 @@
         bad: BAD.includes(o.c),
       },
     );
-    $('extra').innerHTML =
+    showContent(
       graph() +
-      (o.loss
-        ? '<p class="cap2" style="margin-top:6px">The green arrow is the best move in the position before this one.</p>'
-        : '');
-    moveList(state.review.path, state.review.at, (j) => state.review.out.moves[j].c);
-    $('nav').innerHTML =
+        (o.loss
+          ? '<p class="cap2" style="margin-top:6px">The green arrow is the best move in the position before this one.</p>'
+          : ''),
+    );
+    showMoves(state.review.path, state.review.at, (j) => state.review.out.moves[j].c);
+    showButtons(
       ctl +
-      (BAD.includes(o.c) ? B('rvtry', 'Retry', 'go') : '') +
-      B('rvkey', 'Next key moment', BAD.includes(o.c) ? '' : 'go', !more) +
-      B('rvsum', 'Summary') +
-      (state.review.from === 'white' ? '' : B('rvcont', 'Play from here'));
+        (BAD.includes(o.c) ? button('rvtry', 'Retry', 'go') : '') +
+        button('rvkey', 'Next key moment', BAD.includes(o.c) ? '' : 'go', !more) +
+        button('rvsum', 'Summary') +
+        (state.review.from === 'white' ? '' : button('rvcont', 'Play from here')),
+    );
   }
   async function startReview(path, names, o = {}) {
     halt();
@@ -1027,17 +966,18 @@
     ['plans', 'Plans'],
   ];
   function hubPanel() {
-    head('Openings', 'Pick an opening to learn.');
-    $('extra').innerHTML =
+    showHeader('Openings', 'Pick an opening to learn.');
+    showContent(
       '<div class="stack">' +
-      OPENINGS.map(
-        (o) =>
-          `<button class="op" data-op="${o.id}">${miniBoard(o.fen)}<div><h3>${o.title}</h3><p>${o.about}</p>${prog(o)}<p>${learned(o)} of ${o.lines.length} lessons learned</p></div></button>`,
-      ).join('') +
-      '</div>';
+        OPENINGS.map(
+          (o) =>
+            `<button class="op" data-op="${o.id}">${miniBoard(o.fen)}<div><h3>${o.title}</h3><p>${o.about}</p>${prog(o)}<p>${learned(o)} of ${o.lines.length} lessons learned</p></div></button>`,
+        ).join('') +
+        '</div>',
+    );
   }
   function opPanel() {
-    head(
+    showHeader(
       state.opening.title,
       `${learned(state.opening)} of ${state.opening.lines.length} lessons learned` +
         (state.bestScores[state.opening.id]
@@ -1045,40 +985,43 @@
           : ''),
       'hub',
     );
-    tabs(OPTABS(), 'op');
+    showTabs(OPTABS(), 'op');
     const y = opPanel.y || 0;
-    $('extra').innerHTML =
+    showContent(
       '<div class="stack">' +
-      state.opening.units
-        .map(
-          (u) =>
-            `<div class="unit"><h3>${u.title}</h3><p>${u.about}</p><div class="opts">${u.lines.map((l) => `<button data-l="${l.id}">${l.name}${state.learned.has(l.id) ? '<em>✓ Learned</em>' : ''}</button>`).join('')}</div>${u.guide ? `<details><summary>Plans in this line</summary><div class="notes">${u.guide.map(([h, t]) => `<div><h4>${h}</h4><p>${cap(t)}</p></div>`).join('')}</div></details>` : ''}</div>`,
-        )
-        .join('') +
-      '</div>';
+        state.opening.units
+          .map(
+            (u) =>
+              `<div class="unit"><h3>${u.title}</h3><p>${u.about}</p><div class="opts">${u.lines.map((l) => `<button data-l="${l.id}">${l.name}${state.learned.has(l.id) ? '<em>✓ Learned</em>' : ''}</button>`).join('')}</div>${u.guide ? `<details><summary>Plans in this line</summary><div class="notes">${u.guide.map(([h, t]) => `<div><h4>${h}</h4><p>${cap(t)}</p></div>`).join('')}</div></details>` : ''}</div>`,
+          )
+          .join('') +
+        '</div>',
+    );
     const nx = state.opening.lines.find((l) => !state.learned.has(l.id));
-    $('nav').innerHTML =
+    showButtons(
       (nx
-        ? B('opnext', 'Continue: ' + nx.name, 'go')
-        : B('mixgo', 'Practice at random', 'go', !state.lessonPool().length)) +
-      B('reset', 'Reset progress');
+        ? button('opnext', 'Continue: ' + nx.name, 'go')
+        : button('mixgo', 'Practice at random', 'go', !state.lessonPool().length)) +
+        button('reset', 'Reset progress'),
+    );
   }
   function plansPanel() {
-    head(state.opening.title, 'What to aim for in the middlegame, and how to study.', 'hub');
-    tabs(OPTABS(), 'plans');
-    $('extra').innerHTML =
+    showHeader(state.opening.title, 'What to aim for in the middlegame, and how to study.', 'hub');
+    showTabs(OPTABS(), 'plans');
+    showContent(
       '<div class="notes" style="padding:0">' +
-      state.opening.ideas.map(([h, t]) => `<div><h4>${h}</h4><p>${t}</p></div>`).join('') +
-      '<h3 style="font-size:17px">Suggested order</h3>' +
-      state.opening.order.map(([h, t]) => `<div><h4>${h}</h4><p>${t}</p></div>`).join('') +
-      '</div>';
+        state.opening.ideas.map(([h, t]) => `<div><h4>${h}</h4><p>${t}</p></div>`).join('') +
+        '<h3 style="font-size:17px">Suggested order</h3>' +
+        state.opening.order.map(([h, t]) => `<div><h4>${h}</h4><p>${t}</p></div>`).join('') +
+        '</div>',
+    );
   }
   function lessonPanel(last, t) {
     const end = state.step >= state.lesson.m.length,
       M = state.mode === 'mix',
       dr = drilling(),
       slips = state.mistakes === 1 ? '1 mistake' : state.mistakes + ' mistakes';
-    head(
+    showHeader(
       M
         ? end
           ? `Round ${state.round.n}: ${state.lesson.name}`
@@ -1088,21 +1031,22 @@
       'op',
     );
     if (!M)
-      tabs(
+      showTabs(
         [
           ['learn', 'Learn'],
           ['drill', 'Practice'],
         ],
         state.mode,
       );
-    if (state.feedback) say(state.feedback[0], state.feedback[1], { bad: state.feedback[2] });
+    if (state.feedback)
+      showMessage(state.feedback[0], state.feedback[1], { bad: state.feedback[2] });
     else if (M && end)
-      say(
+      showMessage(
         state.mistakes ? `Round over, ${slips}` : 'Round over, no mistakes',
         `Clean rounds: ${state.round.clean} of ${state.round.n}. ` + (last.text || ''),
       );
     else if (dr && end)
-      say(
+      showMessage(
         state.mistakes ? `Lesson over, ${slips}` : 'Lesson over, no mistakes',
         (last.text ? last.text + ' ' : '') +
           (state.mistakes
@@ -1110,32 +1054,33 @@
             : 'You are ready for the next lesson.'),
       );
     else if (!state.step)
-      say(
+      showMessage(
         dr ? `You play ${colorName(state.lesson.side)}` : 'Start the lesson',
         dr
           ? 'Play the moves from memory. The other side moves by itself.'
           : 'Press Next, or use the left and right arrow keys.',
       );
     else
-      say(
+      showMessage(
         moveNumber(state.step - 1) + last.san,
         (last.text || (dr ? '' : 'Main-line move.')) + (t ? ' Your move.' : ''),
       );
-    moveList(dr ? state.lesson.m.slice(0, state.step) : state.lesson.m, state.step, null, dr);
-    $('nav').innerHTML =
+    showMoves(dr ? state.lesson.m.slice(0, state.step) : state.lesson.m, state.step, null, dr);
+    showButtons(
       state.mode === 'learn'
-        ? I('xfirst', 'Start over', !state.step) +
-          I('xprev', 'Previous', !state.step) +
-          (end ? B('todrill', 'Practice this lesson', 'go') : B('vnext', 'Next', 'go'))
+        ? iconButton('xfirst', 'Start over', !state.step) +
+            iconButton('xprev', 'Previous', !state.step) +
+            (end ? button('todrill', 'Practice this lesson', 'go') : button('vnext', 'Next', 'go'))
         : M
-          ? B('setup', 'Choose lessons') +
-            (end ? B('mixgo', 'Next round', 'go') : B('hint', 'Hint', '', !t))
-          : B('restart', 'Start over') +
-            (end ? B('nextl', 'Next lesson', 'go') : B('hint', 'Hint', '', !t));
+          ? button('setup', 'Choose lessons') +
+            (end ? button('mixgo', 'Next round', 'go') : button('hint', 'Hint', '', !t))
+          : button('restart', 'Start over') +
+            (end ? button('nextl', 'Next lesson', 'go') : button('hint', 'Hint', '', !t)),
+    );
   }
   function quizPanel() {
     const q = cur();
-    head(
+    showHeader(
       q ? `Question ${state.quiz.n + 1} of ${state.quiz.q.length}` : 'Quiz result',
       q
         ? `You play ${colorName(q.l.side)} in ${q.l.name}`
@@ -1143,17 +1088,17 @@
       'op',
     );
     if (!q) {
-      say(
+      showMessage(
         `${state.quiz.score} out of ${state.quiz.q.length}`,
         state.quiz.score >= 8
           ? 'Passed. You know the main lines well, so try adding a new one.'
           : 'Practice the lessons you missed, then try again.',
       );
-      $('nav').innerHTML = B('again', 'New quiz', 'go') + B('toop', 'Back to lessons');
+      showButtons(button('again', 'New quiz', 'go') + button('toop', 'Back to lessons'));
       return;
     }
     if (state.quiz.ans)
-      say(
+      showMessage(
         state.quiz.right ? `Correct: ${state.quiz.ans}` : `The answer is ${q.l.m[q.i].san}`,
         (state.quiz.right && state.quiz.ans !== q.l.m[q.i].san
           ? `This lesson plays ${q.l.m[q.i].san}, but your move is also in the course. `
@@ -1161,49 +1106,57 @@
         { bad: !state.quiz.right },
       );
     else
-      say(
+      showMessage(
         'What is the best move?',
         (q.i ? `Your opponent just played ${moveNumber(q.i - 1)}${q.l.m[q.i - 1].san}. ` : '') +
           'Play it on the board. You get one try.',
       );
-    $('nav').innerHTML = state.quiz.ans
-      ? B('qn', state.quiz.n + 1 < state.quiz.q.length ? 'Next question' : 'See result', 'go big')
-      : B('qs', 'Show the answer');
+    showButtons(
+      state.quiz.ans
+        ? button(
+            'qn',
+            state.quiz.n + 1 < state.quiz.q.length ? 'Next question' : 'See result',
+            'go big',
+          )
+        : button('qs', 'Show the answer'),
+    );
   }
   function mixPanel(last, t) {
     if (state.round.on) return lessonPanel(last, t);
     const c = state.lessonPool().length;
-    head(
+    showHeader(
       state.opening.title,
       `You play ${colorName(state.opening.side)}. The site picks a random line and plays the other side.`,
       'hub',
     );
-    tabs(OPTABS(), 'mix');
-    say(
+    showTabs(OPTABS(), 'mix');
+    showMessage(
       `${c} of ${state.opening.own.length} lessons selected`,
       'Each round tells you which line to play, but not what your opponent will do.',
     );
-    $('extra').innerHTML =
+    showContent(
       '<div id="pick">' +
-      state.opening.units
-        .map((u) => {
-          const a = u.lines.filter((l) => l.side === state.opening.side);
-          return a.length
-            ? `<fieldset><label class="u"><input type="checkbox" id="u-${u.id}" ${a.every((l) => state.selectedLessons.has(l.id)) ? 'checked' : ''}>${u.title}</label>${a.map((l) => `<label class="l"><input type="checkbox" id="m-${l.id}" ${state.selectedLessons.has(l.id) ? 'checked' : ''}>${l.name}</label>`).join('')}</fieldset>`
-            : '';
-        })
-        .join('') +
-      '</div>';
+        state.opening.units
+          .map((u) => {
+            const a = u.lines.filter((l) => l.side === state.opening.side);
+            return a.length
+              ? `<fieldset><label class="u"><input type="checkbox" id="u-${u.id}" ${a.every((l) => state.selectedLessons.has(l.id)) ? 'checked' : ''}>${u.title}</label>${a.map((l) => `<label class="l"><input type="checkbox" id="m-${l.id}" ${state.selectedLessons.has(l.id) ? 'checked' : ''}>${l.name}</label>`).join('')}</fieldset>`
+              : '';
+          })
+          .join('') +
+        '</div>',
+    );
     for (const u of state.opening.units) {
       const a = u.lines.filter((l) => l.side === state.opening.side),
         k = a.filter((l) => state.selectedLessons.has(l.id)).length;
       if ($('u-' + u.id)) $('u-' + u.id).indeterminate = k > 0 && k < a.length;
     }
-    $('nav').innerHTML =
-      B('mall', 'All') +
-      B('mnone', 'None') +
-      B('mnew', 'Not learned yet') +
-      B('mixgo', 'Start', 'go big', !c);
+    showButtons(
+      button('mall', 'All') +
+        button('mnone', 'None') +
+        button('mnew', 'Not learned yet') +
+        button('mixgo', 'Start', 'go big', !c),
+    );
   }
   function mixNext() {
     state.startNextRound();
@@ -1220,51 +1173,56 @@
       mine = last?.color === 'w',
       next = !o && !mine ? moves(pos()) : [],
       end = findEnding(g);
-    head(
+    showHeader(
       state.opening.title,
       'You play White. Black answers from the course when it can, and Stockfish answers the rest.',
       'hub',
     );
-    tabs(OPTABS(), 'white');
+    showTabs(OPTABS(), 'white');
     const wt = w?.off && w.text ? w.text + '\n' : '',
       tail =
         next.length || end || last?.eng || !last
           ? ''
           : '\nThat is the end of this course line. Keep playing and Stockfish will answer.';
-    if (end) say(moveNumber(n - 1) + last.san + ', ' + low(end), last.text);
-    else if (g.fail) say('Stockfish is not available', g.fail, { bad: true });
+    if (end) showMessage(moveNumber(n - 1) + last.san + ', ' + low(end), last.text);
+    else if (g.fail) showMessage('Stockfish is not available', g.fail, { bad: true });
     else if (o)
-      say(
+      showMessage(
         `${moveNumber(n - 1)}${last.san}: Black has ${o.length} good answers`,
         (last.text ? last.text + '\n' : '') +
           (o[0].eng
             ? 'Stockfish rates these about the same. Which one should Black play?'
             : 'Which line should Black play?'),
       );
-    else if (!last) say('Play any White move', 'Use the board, or pick a move below.');
+    else if (!last) showMessage('Play any White move', 'Use the board, or pick a move below.');
     else if (mine)
-      say(
+      showMessage(
         moveNumber(n - 1) + last.san,
         g.wait ? loadingText() || g.wait : last.text || 'Black is thinking',
       );
     else
-      say(
+      showMessage(
         'Black plays ' + moveNumber(n - 1) + last.san,
         wt + (last.text || 'Main-line move.') + tail,
       );
     if (o) {
       const t = o[0].eng ? o.map((m) => m.score) : names(o);
-      $('extra').innerHTML =
-        `<div class="opts">${o.map((m, i) => `<button data-o="${i}"><b>${moveNumber(n)}${m.san}: ${escapeHtml(t[i])}</b>${escapeHtml(m.text)}</button>`).join('')}</div>`;
+      showContent(
+        `<div class="opts">${o.map((m, i) => `<button data-o="${i}"><b>${moveNumber(n)}${m.san}: ${escapeHtml(t[i])}</b>${escapeHtml(m.text)}</button>`).join('')}</div>`,
+      );
     } else if (next.length)
-      $('extra').innerHTML =
-        `<p class="cap2" style="margin-bottom:6px">White moves covered in the course</p><div class="opts small">${next.map((m) => `<button data-w="${m.san}">${m.san}</button>`).join('')}</div>`;
-    moveList(g.path, n, null, true);
-    $('nav').innerHTML =
-      (g.fail ? B('wretry', 'Try again', 'go') : '') +
-      B('wnew', 'New game', '', !n) +
-      B('wundo', 'Take back', '', !n) +
-      (end ? B('greview', 'Game Review', 'go', n < 2) : B('finish', 'Finish', 'go', n < 2));
+      showContent(
+        `<p class="cap2" style="margin-bottom:6px">White moves covered in the course</p><div class="opts small">${next.map((m) => `<button data-w="${m.san}">${m.san}</button>`).join('')}</div>`,
+      );
+    showMoves(g.path, n, null, true);
+    showButtons(
+      (g.fail ? button('wretry', 'Try again', 'go') : '') +
+        button('wnew', 'New game', '', !n) +
+        button('wundo', 'Take back', '', !n) +
+        (end
+          ? button('greview', 'Game Review', 'go', n < 2)
+          : button('finish', 'Finish', 'go', n < 2)),
+    );
   }
   function reply() {
     halt();
@@ -1544,12 +1502,6 @@
       botMove();
     }
   }
-  $('back').onclick = () => {
-    const t = $('back').dataset.to;
-    if (t === 'game') backToGame();
-    else if (t === 'hub') goto('openings');
-    else goto(state.opening.id);
-  };
   const act = {
     xfirst: () => go(0),
     xprev: () => go(here() - 1),
@@ -1586,17 +1538,8 @@
       refresh();
       botMove();
     },
-    presign: (e) => {
-      if (confirming !== 1) {
-        confirming = 1;
-        e.textContent = 'Resign?';
-        setTimeout(() => {
-          confirming = 0;
-          if ($('presign')) $('presign').textContent = 'Resign';
-        }, 3000);
-        return;
-      }
-      confirming = 0;
+    presign: (clicked) => {
+      if (!ui.isConfirmed(clicked, 'Resign?')) return;
       halt();
       state.resign();
       save();
@@ -1713,40 +1656,44 @@
       state.takeBackExplore();
       refresh();
     },
-    reset: (e) => {
-      if (confirming !== 2) {
-        confirming = 2;
-        e.textContent = 'Press again to confirm';
-        setTimeout(() => {
-          confirming = 0;
-          if ($('reset')) $('reset').textContent = 'Reset progress';
-        }, 3000);
-        return;
-      }
-      confirming = 0;
+    reset: (clicked) => {
+      if (!ui.isConfirmed(clicked, 'Press again to confirm')) return;
       state.resetProgress();
       save();
       refresh();
     },
   };
-  $('nav').addEventListener('click', (e) => {
-    const b = e.target.closest('button');
-    if (b) act[b.id]?.(b);
-  });
-  $('tabs').addEventListener('click', (e) => {
-    const k = e.target.dataset.tab;
-    if (k) TAB[k]();
-  });
-  document.querySelector('.side').addEventListener('click', (e) => {
-    const a = e.target.closest('a[id]');
-    if (a) {
-      e.preventDefault();
-      if (a.id === 's-review' && state.mode === 'review' && state.review.from) {
-        backToGame();
+  ui.bind({
+    openSection(name) {
+      if (name === 'review') {
+        if (state.mode === 'review' && state.review.from) backToGame();
+        state.showOwnReview();
       }
-      if (a.id === 's-review') state.showOwnReview();
-      goto(a.id.slice(2));
-    }
+      goto(name);
+    },
+    goBack(to) {
+      if (to === 'game') backToGame();
+      else goto(to === 'hub' ? 'openings' : state.opening.id);
+    },
+    openTab: (name) => TAB[name](),
+    press: (id, clicked) => act[id]?.(clicked),
+    goToMove: go,
+    reviewGame: gameReview,
+    closeCard() {
+      state.closeCard();
+      refresh();
+    },
+    newGame() {
+      state.closeCard();
+      if (state.mode === 'white') TAB.white();
+      else act.pnew();
+    },
+    canStep() {
+      const { mode, play, review } = state;
+      if (mode === 'review') return review.stage === 'done' && !review.try;
+      return mode === 'learn' || (mode === 'play' && play.stage === 'on');
+    },
+    step: (by) => go(here() + by),
   });
   const spot = (e) => {
     const g = e.target.closest?.('#graph');
@@ -1836,48 +1783,7 @@
     const t = $('graph')?.querySelector('.tip');
     if (t) t.hidden = true;
   });
-  $('moves').addEventListener('click', (e) => {
-    const p = e.target.closest('[data-p]')?.dataset.p;
-    if (p) go(+p);
-  });
-  $('card').addEventListener('click', (e) => {
-    const i = e.target.id;
-    if (i === 'c-yes') gameReview();
-    if (i === 'c-no') {
-      state.closeCard();
-      refresh();
-    }
-    if (i === 'c-new') {
-      state.closeCard();
-      state.mode === 'white' ? TAB.white() : act.pnew();
-    }
-  });
   addEventListener('hashchange', route);
-  addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !$('card').hidden) {
-      state.closeCard();
-      refresh();
-      return;
-    }
-    const v = view();
-    if (
-      e.target.matches?.('input,textarea') ||
-      !(
-        state.mode === 'learn' ||
-        (state.mode === 'play' && state.play.stage === 'on') ||
-        (state.mode === 'review' && v?.stage === 'done' && !v.try)
-      )
-    )
-      return;
-    if (e.key === 'ArrowRight') {
-      go(here() + 1);
-      e.preventDefault();
-    }
-    if (e.key === 'ArrowLeft') {
-      go(here() - 1);
-      e.preventDefault();
-    }
-  });
   analysis.onLoadingProgress(draw);
   route();
 }
