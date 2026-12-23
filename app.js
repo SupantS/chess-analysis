@@ -57,11 +57,12 @@
       });
     }
   }
-  // Course tree: position -> moves, from all lessons where the learner plays Black
-  const tree = new Map();
+  // Course trees, one for each opening: position -> moves, from its lessons where the learner plays Black
+  const trees = new Map(OPENINGS.map((opening) => [opening, new Map()]));
   for (const l of lessons)
     if (l.side === 'b')
       for (const m of l.m) {
+        const tree = trees.get(l.o);
         const k = positionKey(m.before);
         if (!tree.has(k)) tree.set(k, new Map());
         const n = tree.get(k);
@@ -75,8 +76,14 @@
       }
   const course = {
     lessons,
-    movesFrom: (fen) => [...(tree.get(positionKey(fen))?.values() || [])],
-    textFor: (move) => tree.get(positionKey(move.before))?.get(move.san)?.text || '',
+    // Moves that this opening teaches in a position
+    movesFrom: (opening, fen) => [...(trees.get(opening).get(positionKey(fen))?.values() || [])],
+    // The longest text about a move in any opening
+    textFor(move) {
+      const key = positionKey(move.before);
+      const texts = [...trees.values()].map((tree) => tree.get(key)?.get(move.san)?.text || '');
+      return texts.reduce((longest, text) => (text.length > longest.length ? text : longest), '');
+    },
   };
 
   // ---------- modes ----------

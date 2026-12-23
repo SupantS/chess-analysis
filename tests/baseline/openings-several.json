@@ -1,0 +1,120 @@
+{
+ "steps": [
+  {
+   "label": "hub",
+   "value": [
+    "Sicilian Defense",
+    "Test French",
+    "Test Italian"
+   ]
+  },
+  {
+   "label": "sicilian: lessons",
+   "value": {
+    "tabs": "Lessons Random Explore Quiz Plans",
+    "moves": "",
+    "says": "",
+    "replies": [],
+    "next": ""
+   }
+  },
+  {
+   "label": "sicilian: start",
+   "value": {
+    "tabs": "Lessons Random Explore Quiz Plans",
+    "moves": "",
+    "says": "Play any White move",
+    "replies": [],
+    "next": "e4"
+   }
+  },
+  {
+   "label": "sicilian: after e4",
+   "value": {
+    "tabs": "Lessons Random Explore Quiz Plans",
+    "moves": "e4 c5",
+    "says": "Black plays 1...c5",
+    "replies": [],
+    "next": "Nf3 c3 d4 Nc3"
+   }
+  },
+  {
+   "label": "test-french: lessons",
+   "value": {
+    "tabs": "Lessons Random Explore Quiz Plans",
+    "moves": "",
+    "says": "",
+    "replies": [],
+    "next": ""
+   }
+  },
+  {
+   "label": "test-french: start",
+   "value": {
+    "tabs": "Lessons Random Explore Quiz Plans",
+    "moves": "",
+    "says": "Play any White move",
+    "replies": [],
+    "next": "e4"
+   }
+  },
+  {
+   "label": "test-french: after e4",
+   "value": {
+    "tabs": "Lessons Random Explore Quiz Plans",
+    "moves": "e4 e6",
+    "says": "Black plays 1...e6",
+    "replies": [],
+    "next": "d4"
+   }
+  },
+  {
+   "label": "test-french: after d4",
+   "value": {
+    "tabs": "Lessons Random Explore Quiz Plans",
+    "moves": "e4 e6 d4 d5",
+    "says": "Black plays 2...d5",
+    "replies": [],
+    "next": "Nc3"
+   }
+  },
+  {
+   "label": "test-italian: no Explore for White openings",
+   "value": {
+    "tabs": "Lessons Random Quiz Plans",
+    "moves": "",
+    "says": "",
+    "replies": [],
+    "next": ""
+   }
+  },
+  {
+   "label": "coach on 1...e6",
+   "value": "≡e6 is a book move+0.2Test French move"
+  },
+  {
+   "label": "lesson of the new opening",
+   "value": "Test French"
+  }
+ ],
+ "errors": [],
+ "engine": [
+  "fetch engine/stockfish.wasm",
+  "worker engine/stockfish.js#blob",
+  "uci",
+  "setoption name Hash value 32",
+  "isready",
+  "setoption name MultiPV value 2",
+  "position fen rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+  "setoption name UCI_LimitStrength value false",
+  "go movetime 350",
+  "setoption name MultiPV value 2",
+  "position fen rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
+  "setoption name UCI_LimitStrength value false",
+  "go movetime 350",
+  "setoption name MultiPV value 2",
+  "position fen rnbqkbnr/pppp1ppp/4p3/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+  "setoption name UCI_LimitStrength value false",
+  "go movetime 350"
+ ]
+}

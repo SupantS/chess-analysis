@@ -99,7 +99,10 @@ async function launch() {
       ws.send(JSON.stringify({ id, method, params, sessionId }));
     });
 
-  async function newPage(base, { real = false, size = [1440, 800], saved, blocked = false } = {}) {
+  async function newPage(
+    base,
+    { real = false, size = [1440, 800], saved, blocked = false, extraOpenings = false } = {},
+  ) {
     const { browserContextId } = await send('Target.createBrowserContext');
     const { targetId } = await send('Target.createTarget', {
       url: 'about:blank',
@@ -120,7 +123,7 @@ async function launch() {
         ? ''
         : `if(!sessionStorage.seeded){sessionStorage.seeded=1;localStorage.setItem('sicilian',${JSON.stringify(typeof saved === 'string' ? saved : JSON.stringify(saved))})}\n`;
     await cdp('Page.addScriptToEvaluateOnNewDocument', {
-      source: `if(location.href!=='about:blank'){window.__REAL_ENGINE=${real};window.__BLOCK_STORAGE=${blocked};${store}${helpers}}`,
+      source: `if(location.href!=='about:blank'){window.__REAL_ENGINE=${real};window.__BLOCK_STORAGE=${blocked};window.__EXTRA_OPENINGS=${extraOpenings};${store}${helpers}}`,
     });
     const page = {
       steps: [],

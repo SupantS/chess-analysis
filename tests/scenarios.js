@@ -707,6 +707,62 @@ module.exports = {
       await p.snap('selection kept');
     },
   },
+  // Explore answers only from the lessons of the opening that is open
+  'openings-several': {
+    options: { extraOpenings: true },
+    async run(p) {
+      const look = async (label) =>
+        p.note(
+          label,
+          await p.run(() => ({
+            tabs: [...document.querySelectorAll('#tabs button')]
+              .map((b) => b.textContent)
+              .join(' '),
+            moves: [...document.querySelectorAll('#moves [data-p]')]
+              .map((b) => b.textContent)
+              .join(' '),
+            says: document.querySelector('#say .bub span')?.textContent || '',
+            replies: [...document.querySelectorAll('#extra [data-o] b')].map((b) => b.textContent),
+            next: [...document.querySelectorAll('#extra [data-w]')]
+              .map((b) => b.dataset.w)
+              .join(' '),
+          })),
+        );
+      const explore = async (id) => {
+        await p.go('openings');
+        await p.go(id);
+        await look(id + ': lessons');
+        await p.click('[data-tab=white]');
+        await look(id + ': start');
+        await p.move('e2e4');
+        await look(id + ': after e4');
+      };
+      await p.open();
+      await p.go('openings');
+      p.note(
+        'hub',
+        await p.run(() => [...document.querySelectorAll('[data-op] h3')].map((e) => e.textContent)),
+      );
+      await explore('sicilian');
+      await explore('test-french');
+      await p.move('d2d4');
+      await look('test-french: after d4');
+      await p.go('openings');
+      await p.go('test-italian');
+      await look('test-italian: no Explore for White openings');
+      // the coach still knows the texts of every opening
+      await p.go('play');
+      await p.click('[data-tab=both]');
+      await p.click('#pstart');
+      await p.move('e2e4 e7e6');
+      p.note('coach on 1...e6', await p.run(() => document.querySelector('#say').textContent));
+      await p.go('test-french-main');
+      p.note(
+        'lesson of the new opening',
+        await p.run(() => document.querySelector('#name').textContent),
+      );
+    },
+  },
   'openings-explore': {
     async run(p) {
       await p.open('#sicilian');

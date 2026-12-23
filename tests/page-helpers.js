@@ -37,6 +37,49 @@
       analysis = module;
     },
   });
+  // Two small openings that exist only in tests, added before app.js reads the library
+  if (window.__EXTRA_OPENINGS) {
+    let book;
+    const opening = (id, side, moves, name, pgn) => ({
+      id,
+      side,
+      moves,
+      title: name,
+      about: 'Test',
+      order: [],
+      ideas: [],
+      units: [
+        {
+          id: id + '-unit',
+          title: name,
+          about: 'Test',
+          lines: [{ id: id + '-main', name, side, sys: [name], goal: 'test', pgn }],
+        },
+      ],
+    });
+    Object.defineProperty(ChessApp, 'openingBook', {
+      get: () => book,
+      set(module) {
+        book = module;
+        OPENINGS.push(
+          opening(
+            'test-french',
+            'b',
+            'e4 e6',
+            'Test French',
+            'e4 e6 {Test French move} d4 d5 Nc3 Nf6 Bg5 Be7',
+          ),
+          opening(
+            'test-italian',
+            'w',
+            'e4 e5 Nf3 Nc6 Bc4',
+            'Test Italian',
+            'e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6',
+          ),
+        );
+      },
+    });
+  }
   // All of the state as text. Objects get a number the first time, because lessons and openings refer to each other.
   function stateText() {
     const ids = new Map();

@@ -380,7 +380,7 @@ ChessApp.modes.openings = (app) => {
       n = g.path.length,
       w = g.path[n - 2],
       mine = last?.color === 'w',
-      next = !o && !mine ? app.course.movesFrom(position()) : [],
+      next = !o && !mine ? app.course.movesFrom(state.opening, position()) : [],
       end = findEnding(g);
     showHeader(
       state.opening.title,
@@ -436,7 +436,7 @@ ChessApp.modes.openings = (app) => {
 
   function reply() {
     app.halt();
-    const o = app.course.movesFrom(position());
+    const o = app.course.movesFrom(state.opening, position());
     if (findEnding(state.explore)) {
       app.refresh();
       return;
@@ -524,7 +524,7 @@ ChessApp.modes.openings = (app) => {
 
   function white(mv) {
     const before = position();
-    let e = app.course.movesFrom(before).find((m) => m.san === mv.san);
+    let e = app.course.movesFrom(state.opening, before).find((m) => m.san === mv.san);
     if (!e) {
       const g = new Chess(before),
         m = g.move(mv.san);
