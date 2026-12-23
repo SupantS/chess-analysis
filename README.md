@@ -127,3 +127,11 @@ node tests/real-engine.js  # the site with the real Stockfish, about 1 minute
 - The formulas for winning chances and accuracy follow the ones published by [Lichess](https://lichess.org/page/accuracy)
 
 Copyright notices and license terms are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## License
+
+Copyright (c) 2026 Supanat Suwannarat
+
+This project is licensed under the GNU General Public License, version 3 only (SPDX: `GPL-3.0-only`). The full text is in [LICENSE](LICENSE). It comes without any warranty.
+
+The third-party files keep their own licenses, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
