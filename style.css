@@ -444,6 +444,15 @@ button {
   flex-direction: column;
   overflow: hidden;
 }
+#notice {
+  padding: 10px 16px;
+  background: #6b2a1f;
+  font-size: 14px;
+  line-height: 1.4;
+}
+#notice b {
+  display: block;
+}
 .top {
   display: flex;
   gap: 4px;
@@ -1191,5 +1200,12 @@ textarea::placeholder {
   #say > .ava {
     width: 44px;
     height: 44px;
+  }
+}
+@media (max-width: 700px) {
+  #notice {
+    order: -4;
+    border-radius: 8px;
+    margin-bottom: 6px;
   }
 }

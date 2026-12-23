@@ -23,6 +23,15 @@
     realError(...a);
   };
   T.sleep = sleep;
+  // Makes the browser refuse access to Local Storage, as it does when site data is blocked
+  T.blockStorage = () =>
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      get() {
+        throw new DOMException('Access is denied for this document.', 'SecurityError');
+      },
+    });
+  if (window.__BLOCK_STORAGE) T.blockStorage();
   const hash = (s) => {
     let h = 2166136261;
     for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
@@ -187,6 +196,15 @@
       if (!String(url).endsWith('stockfish.wasm')) return realFetch(url, ...rest);
       T.log.push('fetch ' + url);
       if (T.fail === 'fetch') throw Error('no network for the test');
+      if (T.fail === 'halfway')
+        return new Response(
+          new ReadableStream({
+            start(c) {
+              c.enqueue(new Uint8Array(3647706));
+              realTimeout(() => c.error(Error('connection lost')), 5);
+            },
+          }),
+        );
       T.loading = true;
       return new Response(new Blob([new Uint8Array(7295411)]));
     };
@@ -298,7 +316,14 @@
       .map((e) => e.id + (e.indeterminate ? '~' : e.checked ? '+' : '-'))
       .join(' ');
     o.text = $('#pgn')?.value;
-    o.saved = localStorage.getItem('sicilian');
+    try {
+      o.saved = localStorage.getItem('sicilian');
+    } catch (e) {
+      o.saved = e.name;
+    }
+    // only present while it is shown
+    const notice = $('#notice');
+    if (notice && !notice.hidden) o.notice = notice.textContent;
     return o;
   };
   // Where the main parts sit on the screen

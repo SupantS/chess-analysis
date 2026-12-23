@@ -33,7 +33,7 @@ ChessApp.storage = (() => {
     };
   }
 
-  // Returns true if the browser stored the data
+  // Returns '' if the data was stored, or why it was not: 'full' or 'blocked'
   function save({ learned, bestScores, selected, options, game }) {
     try {
       const data = {
@@ -44,10 +44,13 @@ ChessApp.storage = (() => {
         opt: options,
         play: game,
       };
-      localStorage.setItem(KEY, JSON.stringify(data));
-      return true;
-    } catch {
-      return false;
+      const text = JSON.stringify(data);
+      localStorage.setItem(KEY, text);
+      // do not trust a write that raised no error but is not there
+      return localStorage.getItem(KEY) === text ? '' : 'blocked';
+    } catch (error) {
+      console.warn('Could not save:', error);
+      return /quota/i.test(error.name) ? 'full' : 'blocked';
     }
   }
 

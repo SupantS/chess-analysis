@@ -584,6 +584,79 @@ module.exports = {
       await p.snap('odd values');
     },
   },
+  'save-works': {
+    async run(p) {
+      await twoPlayers(p);
+      await p.move('e2e4 c7c5');
+      await p.snap('no notice');
+      await p.reload();
+      await p.snap('the game is still there');
+    },
+  },
+  'save-storage-full': {
+    async run(p, { shot }) {
+      // fills the browser's real storage, so the real error is tested
+      await twoPlayers(p);
+      await p.move('e2e4');
+      await p.run(() => {
+        for (let size = 4e6; size >= 1; size = Math.floor(size / 2))
+          for (let ok = true; ok;)
+            try {
+              localStorage.setItem(
+                'filler',
+                (localStorage.getItem('filler') || '') + 'x'.repeat(size),
+              );
+            } catch {
+              ok = false;
+            }
+      });
+      await p.move('c7c5 g1f3 d7d6');
+      await p.snap('not saved, the game goes on');
+      await shot('not-saved');
+      await p.resize(375, 700);
+      await shot('not-saved-375');
+      await p.resize(1440, 800);
+      await p.click('#xprev');
+      await p.click('#xnext');
+      await p.snap('the notice stays');
+      await p.go('sicilian');
+      await p.snap('the notice stays on other screens');
+      await p.go('play');
+      await p.run(() => localStorage.removeItem('filler'));
+      await p.move('d2d4');
+      await p.snap('space again: saved, notice gone');
+      await p.reload();
+      await p.snap('everything is there after reload');
+    },
+  },
+  'save-blocked': {
+    options: { blocked: true },
+    async run(p) {
+      await p.open();
+      await p.snap('opens without storage');
+      await p.click('#pstart');
+      await p.move('e2e4');
+      await p.snap('computer game goes on');
+      await p.click('#pundo');
+      await p.move('d2d4');
+      await p.snap('take back and play');
+      await p.click('#presign');
+      await p.click('#presign');
+      await p.click('#c-yes');
+      await p.snap('review works');
+      await p.go('open-sicilian');
+      const line = await lessonMoves(p);
+      await p.click('[data-tab=drill]');
+      for (let i = 0; i < line.length; i++) {
+        if (!(await p.run(() => document.querySelector('#board').className))) break;
+        const at = await p.run(() => document.querySelectorAll('#moves [data-p]').length);
+        await p.move(line[at]);
+      }
+      await p.snap('lesson finished');
+      await p.go('sicilian');
+      await p.snap('lesson list with the notice');
+    },
+  },
   'save-refused': {
     async run(p) {
       await twoPlayers(p);
@@ -593,7 +666,7 @@ module.exports = {
         };
       });
       await p.move('e2e4');
-      await p.snap('save fails without a message (known issue 3)');
+      await p.snap('unknown error: the notice is shown');
     },
   },
   'engine-fails': {
@@ -610,6 +683,18 @@ module.exports = {
       });
       await p.click('#pretry');
       await p.snap('try again works');
+    },
+  },
+  'engine-download-breaks': {
+    async run(p) {
+      await p.open();
+      await p.run(() => {
+        __T.fail = 'halfway';
+      });
+      await p.click('#pstart');
+      await p.move('e2e4');
+      await p.run(() => __T.sleep(60));
+      await p.snap('stuck on the loading text (known issue)');
     },
   },
   'engine-fails-elsewhere': {

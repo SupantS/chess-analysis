@@ -140,10 +140,27 @@
 
   // ---------- state ----------
   state.restore(storage.load(), { opening: OPENINGS[0], lessons: lines, botCount: BOTS.length });
-  const save = () => storage.save(state.snapshot());
+  // Saves everything. If the browser refuses, the site goes on and says so until a later save works.
+  function save() {
+    const problem = storage.save(state.snapshot());
+    if (problem !== saveProblem) showSaveProblem(problem);
+    saveProblem = problem;
+  }
+  function showSaveProblem(problem) {
+    const reasons = {
+      full: "This browser's storage is full. Free some space, then make another move or change to try again.",
+      blocked:
+        'This browser does not let the site store data. Allow site data for this page, or leave private browsing.',
+    };
+    $('notice').hidden = !problem;
+    $('notice').innerHTML = problem
+      ? `<b>Not saved</b> You can keep playing, but recent changes will be lost when you close or reload this page. ${reasons[problem]}`
+      : '';
+  }
 
   // Things that only matter while something is on the screen
   let timer = 0; // the next automatic move
+  let saveProblem = ''; // why the last save failed, or ''
   let dragging = null; // {square, wasSelected} while a piece is held
   let shownFen = ''; // the position drawn last
   let skipAnimation = false; // after a drop the piece is already in place

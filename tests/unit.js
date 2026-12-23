@@ -124,6 +124,35 @@ const tests = {
         1,
       );
   },
+  'tells whether saving worked'() {
+    const quiet = console.warn;
+    console.warn = () => {};
+    const a = start(),
+      data = a.state.snapshot();
+    assert.equal(a.storage.save(data), '');
+    const before = a.localStorage.content.sicilian;
+    a.state.markLearned('new');
+    for (const [error, reason] of [
+      ['QuotaExceededError', 'full'],
+      ['NS_ERROR_DOM_QUOTA_REACHED', 'full'],
+      ['SecurityError', 'blocked'],
+      ['OtherError', 'blocked'],
+    ]) {
+      a.localStorage.fail = error;
+      assert.equal(a.storage.save(a.state.snapshot()), reason);
+    }
+    assert.equal(a.localStorage.content.sicilian, before, 'the older data is kept');
+    a.localStorage.fail = '';
+    assert.equal(a.storage.save(a.state.snapshot()), '');
+    a.localStorage.setItem = () => {};
+    a.state.markLearned('lost');
+    assert.equal(
+      a.storage.save(a.state.snapshot()),
+      'blocked',
+      'a write that silently does nothing',
+    );
+    console.warn = quiet;
+  },
   'undo and redo'() {
     const a = start();
     twoPlayers(a);

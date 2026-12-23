@@ -1,7 +1,7 @@
 {
  "steps": [
   {
-   "label": "save fails without a message (known issue 3)",
+   "label": "unknown error: the notice is shown",
    "hash": "",
    "mode": "play",
    "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR",
@@ -22,7 +22,8 @@
    "ev": "<div id=\"ev\" class=\"on \" role=\"img\" aria-label=\"Evaluation: about equal\"><i style=\"height: 48.3%;\"></i><b style=\"top: 4px; color: rgb(255, 255, 255);\">0.2</b></div>",
    "card": "",
    "checks": "o-coach+ o-bar+ o-hint- o-flip-",
-   "saved": "{\"done\":[],\"best\":0,\"bests\":{\"sicilian\":0},\"mix\":[\"open-sicilian\",\"dragon-yugoslav\",\"dragon-classical\",\"najdorf-be2\",\"najdorf-english\",\"najdorf-bg5\",\"bg5-nc5\",\"bg5-bxg5\",\"bg5-bd3\",\"bg5-poison-e5\",\"bg5-poison-f5\",\"bg5-nb3\",\"bg5-a3\",\"sveshnikov-nd5\",\"sveshnikov-bxf6\",\"taimanov\",\"kan\",\"alapin\",\"smith-morra\",\"grand-prix\",\"closed\",\"moscow\",\"rossolimo\",\"siberian\",\"qa5\",\"exchange-sac\",\"dragon-ng4\",\"nd6-mate\",\"fischer-reshevsky\"],\"opt\":{\"vs\":false,\"bot\":1,\"side\":\"w\",\"coach\":true,\"bar\":true,\"hint\":false,\"flip\":false},\"play\":{\"m\":[],\"bot\":null,\"you\":\"w\",\"over\":\"\",\"on\":true}}"
+   "saved": "{\"done\":[],\"best\":0,\"bests\":{\"sicilian\":0},\"mix\":[\"open-sicilian\",\"dragon-yugoslav\",\"dragon-classical\",\"najdorf-be2\",\"najdorf-english\",\"najdorf-bg5\",\"bg5-nc5\",\"bg5-bxg5\",\"bg5-bd3\",\"bg5-poison-e5\",\"bg5-poison-f5\",\"bg5-nb3\",\"bg5-a3\",\"sveshnikov-nd5\",\"sveshnikov-bxf6\",\"taimanov\",\"kan\",\"alapin\",\"smith-morra\",\"grand-prix\",\"closed\",\"moscow\",\"rossolimo\",\"siberian\",\"qa5\",\"exchange-sac\",\"dragon-ng4\",\"nd6-mate\",\"fischer-reshevsky\"],\"opt\":{\"vs\":false,\"bot\":1,\"side\":\"w\",\"coach\":true,\"bar\":true,\"hint\":false,\"flip\":false},\"play\":{\"m\":[],\"bot\":null,\"you\":\"w\",\"over\":\"\",\"on\":true}}",
+   "notice": "Not saved You can keep playing, but recent changes will be lost when you close or reload this page. This browser does not let the site store data. Allow site data for this page, or leave private browsing."
   }
  ],
  "errors": [],
