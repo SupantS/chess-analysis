@@ -1,0 +1,240 @@
+// node tests/unit.js   Fast tests of the saved data and the state, without a browser.
+const fs = require('fs'),
+  path = require('path'),
+  assert = require('assert');
+const i = process.argv.indexOf('--root'),
+  root = i < 0 ? path.join(__dirname, '..') : process.argv[i + 1];
+const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
+
+// A small Local Storage that can be told to fail like a real browser
+function fakeStorage(content = {}) {
+  return {
+    content,
+    fail: '',
+    getItem(key) {
+      if (this.fail === 'SecurityError') throw new DOMException('denied', this.fail);
+      return this.content[key] ?? null;
+    },
+    setItem(key, value) {
+      if (this.fail) throw new DOMException('refused', this.fail);
+      this.content[key] = String(value);
+    },
+  };
+}
+// Loads the site's files into a fresh ChessApp
+function start(localStorage = fakeStorage()) {
+  const files = [
+    'chess.min.js',
+    'course.js',
+    'js/chess-utils.js',
+    'js/engine.js',
+    'js/explain.js',
+    'js/opening-book.js',
+    'js/review.js',
+    'js/analysis.js',
+    'js/storage.js',
+    'js/state.js',
+  ];
+  const scope = {};
+  new Function(
+    'module',
+    'exports',
+    'globalThis',
+    'localStorage',
+    'var ChessApp = (globalThis.ChessApp = {});\n' +
+      files.map(read).join('\n;\n') +
+      '\n;globalThis.Chess = Chess; globalThis.COURSE = COURSE;',
+  )(undefined, undefined, scope, localStorage);
+  const { state, storage, utils } = scope.ChessApp;
+  const lessons = scope.COURSE.flatMap((u) => u.lines).map((l) => ({
+    ...l,
+    m: utils.buildPath(
+      l.pgn
+        .replace(/\{[^}]*\}/g, ' ')
+        .trim()
+        .split(/\s+/),
+    ),
+  }));
+  const opening = {
+    id: 'sicilian',
+    side: 'b',
+    lines: lessons,
+    own: lessons.filter((l) => l.side === 'b'),
+    book: new Map(lessons.map((l) => [l.id, { l, i: 5, ok: new Set([l.m[5].san]) }])),
+  };
+  for (const l of lessons) l.o = opening;
+  state.restore(storage.load(), { opening, lessons, botCount: 6 });
+  const play = (...sans) => {
+    for (const san of sans) {
+      const before = state.play.at ? state.play.path[state.play.at - 1].fen : utils.START_FEN,
+        g = new scope.Chess(before),
+        m = g.move(san);
+      assert(m, san);
+      state.playMove(utils.createMoveRecord(before, m, g.fen()));
+    }
+  };
+  const sans = () => state.play.path.map((m) => m.san).join(' ');
+  return { state, storage, utils, lessons, play, sans, localStorage };
+}
+const twoPlayers = (app) => {
+  app.state.choosePlayers(false);
+  app.state.startGame();
+};
+
+const tests = {
+  'saves and loads everything'() {
+    const a = start();
+    twoPlayers(a);
+    a.play('e4', 'c5');
+    a.state.markLearned('open-sicilian');
+    a.state.selectLesson('open-sicilian', false);
+    a.state.setOption('hint', true);
+    a.storage.save(a.state.snapshot());
+    const b = start(fakeStorage({ ...a.localStorage.content }));
+    assert.equal(b.sans(), 'e4 c5');
+    assert.equal(b.state.play.at, 2);
+    assert(b.state.learned.has('open-sicilian'));
+    assert(!b.state.selectedLessons.has('open-sicilian'));
+    assert.equal(b.state.options.hint, true);
+    assert.deepEqual(b.state.snapshot(), a.state.snapshot());
+  },
+  'keeps the saved format'() {
+    const a = start();
+    twoPlayers(a);
+    a.play('e4');
+    a.storage.save(a.state.snapshot());
+    assert.deepEqual(Object.keys(a.localStorage.content), ['sicilian']);
+    const data = JSON.parse(a.localStorage.content.sicilian);
+    assert.deepEqual(Object.keys(data), ['done', 'best', 'bests', 'mix', 'opt', 'play']);
+    assert.deepEqual(data.play, { m: ['e4'], bot: null, you: 'w', over: '', on: true });
+  },
+  'reads old, broken and blocked data'() {
+    const old = start(fakeStorage({ sicilian: '{"free":["e4","c5"],"best":7,"done":["x"]}' }));
+    assert.equal(old.sans(), 'e4 c5');
+    assert.equal(old.state.bestScores.sicilian, 7);
+    assert(old.state.learned.has('x'));
+    for (const text of ['{broken', 'null', '5', '[]'])
+      assert.equal(start(fakeStorage({ sicilian: text })).state.play.stage, 'setup');
+    const blocked = fakeStorage();
+    blocked.fail = 'SecurityError';
+    assert.equal(start(blocked).state.play.stage, 'setup');
+    for (const bot of [99, -1, null, '', 'x'])
+      assert.equal(
+        start(fakeStorage({ sicilian: JSON.stringify({ opt: { bot } }) })).state.options.bot,
+        1,
+      );
+  },
+  'undo and redo'() {
+    const a = start();
+    twoPlayers(a);
+    a.play('e4', 'e5', 'Nf3');
+    const { state } = a;
+    state.goTo(1);
+    assert.equal(state.play.at, 1);
+    assert.equal(a.sans(), 'e4 e5 Nf3');
+    state.goTo(2);
+    assert.equal(state.play.at, 2);
+    state.goTo(1);
+    state.playMove(null);
+    assert.equal(a.sans(), 'e4 e5 Nf3', 'replaying keeps the rest');
+    state.goTo(1);
+    a.play('c5');
+    assert.equal(a.sans(), 'e4 c5', 'another move replaces the rest');
+    state.goTo(-5);
+    assert.equal(state.play.at, 0);
+    state.goTo(1e9);
+    assert(state.isAtEnd());
+    state.takeBack();
+    assert.equal(a.sans(), 'e4');
+    state.takeBack();
+    state.takeBack();
+    assert.equal(a.sans(), '');
+  },
+  'take back against the computer returns to your turn'() {
+    const a = start();
+    a.state.startGame();
+    a.play('e4', 'e5', 'Nf3', 'Nc6');
+    a.state.takeBack();
+    assert.equal(a.sans(), 'e4 e5');
+    a.play('Nf3');
+    a.state.takeBack();
+    assert.equal(a.sans(), 'e4 e5');
+  },
+  'restores the last game, resigns and flips'() {
+    const a = start();
+    twoPlayers(a);
+    a.state.setOption('flip', true);
+    a.play('e4');
+    assert.equal(a.state.play.flip, true);
+    a.state.openGameSetup();
+    assert.equal(a.sans(), '');
+    a.state.restoreOldGame();
+    assert.equal(a.sans(), 'e4');
+    a.state.resign();
+    assert.equal(a.state.winner(a.state.play), 'b');
+  },
+  'selecting work to drop'() {
+    const a = start();
+    a.state.startGame();
+    a.play('e4');
+    const g = a.state.play;
+    a.state.setThinking(g, true);
+    a.state.setGrading(g.path[0], true);
+    a.state.cancelWork();
+    assert.equal(g.busy, false);
+    assert.equal(g.path[0].gp, false);
+    a.state.setReviewInput({ text: 'abc', deep: true });
+    a.state.startReview({ path: g.path, names: null });
+    a.state.cancelWork();
+    assert.equal(a.state.review.stage, 'setup');
+    assert.equal(a.state.review.text, 'abc');
+    assert.equal(a.state.review.deep, true);
+  },
+  'random practice uses every lesson once per bag'() {
+    const a = start(),
+      seen = [];
+    a.state.openRandomPractice();
+    const n = a.state.lessonPool().length;
+    for (let k = 0; k < n; k++) {
+      a.state.startNextRound();
+      seen.push(a.state.lesson.id);
+    }
+    assert.equal(new Set(seen).size, n);
+  },
+  'quiz keeps the best score'() {
+    const a = start();
+    a.state.startQuiz();
+    let record = false;
+    while (a.state.quiz.n < a.state.quiz.q.length) {
+      const q = a.state.quiz.q[a.state.quiz.n];
+      a.state.answerQuestion([...q.ok][0]);
+      record = a.state.nextQuestion();
+    }
+    assert(record);
+    assert.equal(a.state.bestScores.sicilian, 10);
+  },
+  'state can only be changed through its functions'() {
+    const { state } = start();
+    assert.throws(() => {
+      'use strict';
+      state.mode = 'x';
+    }, TypeError);
+    const code = read('app.js');
+    assert(
+      !/\bstate\.\w+(\??\.\w+|\[[^\]]*\])*\s*(=(?![=>])|\+\+|--|\+=)/.test(code),
+      'app.js assigns to state',
+    );
+    assert(!/localStorage/.test(code), 'app.js uses Local Storage directly');
+  },
+};
+let failed = 0;
+for (const [name, test] of Object.entries(tests))
+  try {
+    test();
+    console.log('ok   ' + name);
+  } catch (e) {
+    failed++;
+    console.log(`FAIL ${name}\n    ${e.message}`);
+  }
+console.log(failed ? `\n${failed} failed` : `\nAll ${Object.keys(tests).length} unit tests pass`);
+process.exit(failed ? 1 : 0);
