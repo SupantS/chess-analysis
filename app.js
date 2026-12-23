@@ -1,23 +1,6 @@
 'use strict';
 {
-  // Pieces
-  const base = '<path d="M11 35h23v4.5H11z"/>';
-  const P = {
-    p: '<path d="M17.5 21h10l-2 3c.6 5 2.500 8 5.500 11H14c3-3 5-6 5.500-11z"/><circle cx="22.5" cy="15" r="6"/>',
-    r: '<path d="M12 8h5v4h3.500V8h4v4H28V8h5v9l-4 3v11l3 4H13l3-4V20l-4-3z"/><path d="M16 20h13M16 31h13"/>',
-    n: '<path d="M14 35c0-8 5-10 6-15-3 1-5 4-8 5-2 .5-4-2-3-4 2-4 4-7 7-10l1-5 4 3c9 0 14 8 13 26z"/><path d="M24 13c4 3 6 9 6 17"/><circle class="e" cx="17.500" cy="14.500" r="1"/>',
-    b: '<path d="M22.5 10c6 4 9 8 9 13 0 3-2 5-4 6l2 6h-14l2-6c-2-1-4-3-4-6 0-5 3-9 9-13z"/><circle cx="22.5" cy="8" r="2.500"/><path d="M22.5 16v8M18.500 20h8M17.500 29h10"/>',
-    q: '<path d="M9 13l6 10 1.500-13 6 12 6-12L30 23l6-10-4 22H13z"/><path d="M14 30h17"/><circle cx="9" cy="11.500" r="2.300"/><circle cx="16.500" cy="8.500" r="2.300"/><circle cx="28.500" cy="8.500" r="2.300"/><circle cx="36" cy="11.500" r="2.300"/>',
-    k: '<path d="M22.5 4v9M18.500 7.500h8" stroke-width="2.600"/><path d="M22.5 13c-3 0-4 3-3 6-3-4-11-3-11 4 0 4 4 7 6 12h16c2-5 6-8 6-12 0-7-8-8-11-4 1-3 0-6-3-6z"/><path d="M15 30h15M22.5 19v8"/>',
-  };
-  const $ = (i) => document.getElementById(i),
-    F = 'abcdefgh';
-  const svg = (p) => {
-    const w = p.color === 'w',
-      a = w ? '#fbfaf7' : '#45423e',
-      s = w ? '#45423e' : '#f1efea';
-    return `<svg class="p" viewBox="0 0 45 45" fill="${a}" stroke="${w ? s : '#1b1a18'}" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">${P[p.type]}${base}${w ? '' : `<g fill="none" stroke="${s}" stroke-width="1.2">${{ p: '', r: '<path d="M17 20h11M17 31h11"/>', n: '<path d="M24 13c4 3 6 9 6 17"/><circle cx="17.5" cy="14.5" r=".8"/>', b: '<path d="M22.5 16v8M18.5 20h8"/>', q: '<path d="M15 30h15"/>', k: '<path d="M16 30h13M22.5 19v8"/>' }[p.type]}</g>`}</svg>`;
-  };
+  const $ = (id) => document.getElementById(id);
   const ic = (d) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
   const IC = {
     first: ic('<path d="M6 5v14M18 5l-8 7 8 7"/>'),
@@ -26,12 +9,9 @@
     last: ic('<path d="M18 5v14M6 5l8 7-8 7"/>'),
     flip: ic('<path d="M7 20V5M3 9l4-4 4 4M17 4v15M13 15l4 4 4-4"/>'),
   };
-  const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'),
-    cap = (s) => s && s[0].toUpperCase() + s.slice(1),
+  const cap = (s) => s && s[0].toUpperCase() + s.slice(1),
     low = (s) => s[0].toLowerCase() + s.slice(1);
   const {
-    PIECE_NAMES,
-    PIECE_VALUES,
     START_FEN,
     colorName,
     opponent,
@@ -41,9 +21,11 @@
     createMoveRecord,
     buildPath,
     findEnding,
+    escapeHtml,
   } = ChessApp.utils;
   const { describeScore, formatLine, explainMove } = ChessApp.explain;
-  const { state, storage, analysis } = ChessApp;
+  const { state, storage, analysis, boardView } = ChessApp;
+  const { GRADES, gradeBadge, pieceSvg, miniBoard, shortScore } = boardView;
   const OpeningBook = ChessApp.openingBook;
   const Review = ChessApp.review;
 
@@ -161,9 +143,6 @@
   // Things that only matter while something is on the screen
   let timer = 0; // the next automatic move
   let saveProblem = ''; // why the last save failed, or ''
-  let dragging = null; // {square, wasSelected} while a piece is held
-  let shownFen = ''; // the position drawn last
-  let skipAnimation = false; // after a drop the piece is already in place
   let confirming = 0; // which button waits for a second click: 1 Resign, 2 Reset progress
   const drilling = state.isPractising;
   const view = state.viewedGame;
@@ -276,7 +255,7 @@
     analysis
       .analysePosition(fen)
       .then((r) => {
-        if (r && isShown(g) && pos() === fen) bar(r[0], isFlipped());
+        if (r && isShown(g) && pos() === fen) boardView.showEvaluation(r[0], isFlipped());
       })
       .catch((e) => {
         if (isWaiting) return;
@@ -295,38 +274,16 @@
   }
 
   // ---------- drawing ----------
-  const C = {
-    brilliant: ['!!', 'Brilliant', 'brilliant'],
-    great: ['!', 'Great', 'a great move'],
-    best: ['★', 'Best', 'best'],
-    excellent: ['+', 'Excellent', 'excellent'],
-    good: ['✓', 'Good', 'good'],
-    book: ['≡', 'Book', 'a book move'],
-    forced: ['→', 'Forced', 'forced'],
-    inaccuracy: ['?!', 'Inaccuracy', 'an inaccuracy'],
-    mistake: ['?', 'Mistake', 'a mistake'],
-    miss: ['×', 'Miss', 'a miss'],
-    blunder: ['??', 'Blunder', 'a blunder'],
-  };
   const NOTE = ['brilliant', 'great', 'inaccuracy', 'mistake', 'miss', 'blunder'],
     KEYS = ['brilliant', 'great', 'mistake', 'miss', 'blunder'],
     BAD = ['inaccuracy', 'mistake', 'miss', 'blunder'];
-  const badge = (c) => `<em class="bd c-${c}" role="img" aria-label="${C[c][1]}">${C[c][0]}</em>`,
-    B = (id, t, c = '', d) =>
+  const B = (id, t, c = '', d) =>
       `<button class="b ${c}" id="${id}" ${d ? 'disabled' : ''}>${t}</button>`,
     I = (id, n, d) =>
       `<button class="b i" id="${id}" aria-label="${n}" title="${n}" ${d ? 'disabled' : ''}>${IC[id.slice(1)]}</button>`;
-  const short = (x) => {
-    const a = Math.abs(x.cp);
-    return a > 90000
-      ? a === 100000
-        ? '#'
-        : 'M' + (100000 - a)
-      : (x.cp < 0 ? '-' : '+') + (a / 100).toFixed(1);
-  };
   const say = (b, p, o = {}) => {
     $('say').innerHTML = b
-      ? `<div class="ava">${svg({ type: 'n', color: 'w' })}</div><div class="bub ${o.bad ? 'bad' : ''}"><b>${o.c ? badge(o.c) : ''}<span>${esc(b)}</span>${o.ev ? `<span class="chip ${o.ev.cp >= 0 ? 'w' : ''}">${short(o.ev)}</span>` : ''}</b>${esc(p || '')}</div>`
+      ? `<div class="ava">${pieceSvg({ type: 'n', color: 'w' })}</div><div class="bub ${o.bad ? 'bad' : ''}"><b>${o.c ? gradeBadge(o.c) : ''}<span>${escapeHtml(b)}</span>${o.ev ? `<span class="chip ${o.ev.cp >= 0 ? 'w' : ''}">${shortScore(o.ev)}</span>` : ''}</b>${escapeHtml(p || '')}</div>`
       : '';
   };
   const head = (n, g, back) => {
@@ -348,7 +305,7 @@
       for (const j of [i, i + 1])
         if (ms[j]) {
           const c = grade?.(j);
-          h += `<button data-p="${j + 1}" class="${j + 1 === at ? 'on' : ''}" ${off ? 'disabled' : ''}>${ms[j].san}${c && NOTE.includes(c) ? badge(c) : ''}</button>`;
+          h += `<button data-p="${j + 1}" class="${j + 1 === at ? 'on' : ''}" ${off ? 'disabled' : ''}>${ms[j].san}${c && NOTE.includes(c) ? gradeBadge(c) : ''}</button>`;
         }
       h += '</div>';
     }
@@ -356,18 +313,6 @@
     const on = $('moves').querySelector('.on');
     $('moves').scrollTop = on ? on.offsetTop - $('moves').offsetTop - 50 : 0;
   }
-  const mini = (fen) => {
-    const g = new Chess(fen);
-    let h =
-      '<svg class="mini" viewBox="0 0 8 8" aria-hidden="true"><path fill="#ebecd0" d="M0 0h8v8H0z"/>';
-    for (let r = 0; r < 8; r++)
-      for (let c = 0; c < 8; c++) {
-        if ((r + c) % 2) h += `<path fill="#739552" d="M${c} ${r}h1v1h-1z"/>`;
-        const p = g.get(F[c] + (8 - r));
-        if (p) h += svg(p).replace('class="p"', `x="${c}" y="${r}" width="1" height="1"`);
-      }
-    return h + '</svg>';
-  };
   function isFlipped() {
     const game = view();
     if (game) return game.flip;
@@ -409,78 +354,25 @@
         bad.set(p.to, p.g.c);
       if (last.g) bad.set(last.to, last.g.c);
     }
-    const legal = state.selected
-        ? g.moves({ square: state.selected, verbose: true }).map((m) => m.to)
-        : [],
-      had = document.activeElement?.dataset?.s;
-    let h = '';
-    for (let r = 0; r < 8; r++)
-      for (let c = 0; c < 8; c++) {
-        const f = flip ? 7 - c : c,
-          k = flip ? r + 1 : 8 - r,
-          s = F[f] + k,
-          p = g.get(s);
-        const cl = [
-          (f + k) % 2 ? 'd' : '',
-          last && (s === last.from || s === last.to) ? 'last' : '',
-          s === state.selected ? 'sel' : '',
-          legal.includes(s) ? 'to' + (p ? ' full' : '') : '',
-          t && ((state.hintLevel > 0 && s === t.from) || (state.hintLevel > 1 && s === t.to))
-            ? 'hint'
-            : '',
-        ].join(' ');
-        h += `<button class="${cl}" data-s="${s}" tabindex="${t ? 0 : -1}" aria-label="${s}${p ? ' ' + (p.color === 'w' ? 'white ' : 'black ') + PIECE_NAMES[p.type] : ''}">${p ? svg(p) : ''}${bad.has(s) ? badge(bad.get(s)) : ''}${c ? '' : `<i class="r">${k}</i>`}${r < 7 ? '' : `<i class="f">${F[f]}</i>`}</button>`;
-      }
-    const xy = (s) => {
-      const f = F.indexOf(s[0]),
-        k = +s[1];
-      return flip ? [7.5 - f, k - 0.5] : [f + 0.5, 8.5 - k];
-    };
     const marks =
-        (state.mode === 'learn' || state.mode === 'white' || (q && state.quiz.ans)) && last
-          ? last.marks
-          : rated && rated.loss
-            ? [rated.best.slice(0, 4)]
-            : [],
-      ac = rated ? '#2f7d1f' : '#e08a00';
-    h +=
-      `<svg id="arrows" viewBox="0 0 8 8"><defs><marker id="ah" viewBox="0 0 4 4" refX="2.2" refY="2" markerWidth="3" markerHeight="3" orient="auto"><path d="M0 0L4 2 0 4z" fill="${ac}"/></marker></defs>` +
-      marks
-        .map((m) => {
-          const [x, y] = xy(m);
-          if (m.length < 4)
-            return `<circle cx="${x}" cy="${y}" r=".44" fill="none" stroke="${ac}" stroke-width=".08"/>`;
-          const [a, b] = xy(m.slice(2));
-          return `<line x1="${x}" y1="${y}" x2="${a}" y2="${b}" stroke="${ac}" stroke-width=".14" opacity=".85" marker-end="url(#ah)"/>`;
-        })
-        .join('') +
-      '</svg>';
-    $('board').innerHTML = h;
-    $('board').className = t ? 'play' : '';
-    if (had) $('board').querySelector(`[data-s=${had}]`)?.focus({ preventScroll: true });
-    // slide the piece when the board moved forward by one move
-    if (
-      last &&
-      shownFen === last.before &&
-      fen === last.fen &&
-      !skipAnimation &&
-      !matchMedia('(prefers-reduced-motion:reduce)').matches
-    ) {
-      const [x, y] = xy(last.from),
-        [a, b] = xy(last.to),
-        e = $('board').querySelector(`[data-s=${last.to}] svg.p`);
-      e?.animate(
-        [
-          { transform: `translate(${(x - a) * 104}%,${(y - b) * 104}%)`, zIndex: 5 },
-          { transform: 'none', zIndex: 5 },
-        ],
-        { duration: 160, easing: 'ease-out' },
-      );
-    }
-    shownFen = fen;
-    skipAnimation = false;
-    strips(g, flip);
-    evalBar(fen, flip, V);
+      (state.mode === 'learn' || state.mode === 'white' || (q && state.quiz.ans)) && last
+        ? last.marks
+        : rated && rated.loss
+          ? [rated.best.slice(0, 4)]
+          : [];
+    boardView.showBoard({
+      game: g,
+      flip,
+      last,
+      selected: state.selected,
+      canMove: !!t,
+      hint: t && [state.hintLevel > 0 && t.from, state.hintLevel > 1 && t.to],
+      grades: bad,
+      marks,
+      markColor: rated ? '#2f7d1f' : '#e08a00',
+    });
+    boardView.showPlayers(g, flip, players());
+    showEvaluation(fen, flip, V);
     const sec =
       state.mode === 'play' || (state.mode === 'review' && state.review.from === 'play')
         ? 'play'
@@ -521,75 +413,30 @@
         '</div>';
     card();
   }
-  // Player names, captured pieces and material difference
-  function strips(g, flip) {
-    const FULL = { p: 8, n: 2, b: 2, r: 2, q: 1 },
-      n = { w: {}, b: {} };
-    for (const row of g.fen().split(' ')[0].matchAll(/[a-z]/gi)) {
-      const x = row[0],
-        c = x < 'a' ? 'w' : 'b',
-        k = x.toLowerCase();
-      n[c][k] = (n[c][k] || 0) + 1;
-    }
-    const pts = (c) => Object.keys(FULL).reduce((s, k) => s + PIECE_VALUES[k] * (n[c][k] || 0), 0),
-      rn = state.mode === 'review' ? state.review.names || {} : {},
-      bot =
-        state.mode === 'play'
-          ? state.play.stage === 'on'
-            ? state.play.bot
-            : state.options.vs
-              ? state.options.bot
-              : null
-          : null,
-      me = state.play.stage === 'on' ? state.play.you : state.options.side === 'b' ? 'b' : 'w';
-    const strip = (c) => {
-      const foe = opponent(c),
-        d = pts(c) - pts(foe),
-        b = bot !== null && c !== me ? BOTS[bot] : null,
-        nm = b
-          ? `${b.name} (${b.lvl.toLowerCase()})`
-          : bot !== null
-            ? 'You'
-            : rn[c] || colorName(c);
-      return `<div class="ava">${svg({ type: b ? b.p : 'p', color: c })}</div><div><b>${esc(nm)}</b><div class="cap">${Object.keys(
-        FULL,
-      )
-        .map((k) => svg({ type: k, color: foe }).repeat(Math.max(0, FULL[k] - (n[foe][k] || 0))))
-        .join(
-          '',
-        )}${d > 0 ? `<i>+${d}</i>` : ''}</div></div>${b && state.play.busy ? '<span class="dot">thinking</span>' : ''}`;
+  // Who sits on which side: {name, piece, thinking} for White and Black
+  function players() {
+    const { play, options, review } = state;
+    const isPlaying = play.stage === 'on';
+    const names = (state.mode === 'review' && review.names) || {};
+    let bot = null;
+    if (state.mode === 'play') bot = isPlaying ? play.bot : options.vs ? options.bot : null;
+    const you = isPlaying ? play.you : options.side === 'b' ? 'b' : 'w';
+    const player = (color) => {
+      if (bot === null) return { name: names[color] || colorName(color), piece: 'p' };
+      if (color === you) return { name: 'You', piece: 'p' };
+      const { name, lvl, p } = BOTS[bot];
+      return { name: `${name} (${lvl.toLowerCase()})`, piece: p, thinking: play.busy };
     };
-    $('p-top').innerHTML = strip(flip ? 'w' : 'b');
-    $('p-bot').innerHTML = strip(flip ? 'b' : 'w');
+    return { w: player('w'), b: player('b') };
   }
-  function evalBar(fen, flip, V) {
-    const el = $('ev');
+  function showEvaluation(fen, flip, V) {
     const inGame = state.mode === 'play' && state.play.stage === 'on' && state.options.bar;
-    let x = null;
-    if (state.mode === 'review' && V?.stage === 'done' && !V.try) x = V.ev[V.at][0];
-    else if (inGame) x = analysis.knownResult(fen)?.[0];
-    if (x) bar(x, flip);
-    else if (inGame)
-      el.className = 'on ' + (flip ? 'flip' : ''); // keep the last value while thinking
-    else {
-      el.className = '';
-      el.innerHTML = '';
-    }
-  }
-  function bar(x, flip) {
-    const el = $('ev'),
-      w = Review.winChance(x.cp),
-      up = x.cp >= 0;
-    el.className = 'on ' + (flip ? 'flip' : '');
-    el.setAttribute('role', 'img');
-    el.setAttribute('aria-label', 'Evaluation: ' + describeScore(x.cp));
-    if (!el.firstChild) el.innerHTML = '<i style="height:50%"></i><b></b>';
-    el.offsetHeight;
-    el.firstChild.style.height = w.toFixed(1) + '%';
-    const b = el.lastChild;
-    b.textContent = short(x).replace(/[+-]/, '');
-    const low = up !== flip;
-    b.style.cssText = (low ? 'bottom:4px;' : 'top:4px;') + 'color:' + (up ? '#262421' : '#fff');
+    let score = null;
+    if (state.mode === 'review' && V?.stage === 'done' && !V.try) score = V.ev[V.at][0];
+    else if (inGame) score = analysis.knownResult(fen)?.[0];
+    if (score) boardView.showEvaluation(score, flip);
+    else if (inGame) boardView.keepEvaluation(flip);
+    else boardView.hideEvaluation();
   }
 
   // ---------- explaining a move ----------
@@ -674,7 +521,7 @@
       $('extra').innerHTML =
         '<div class="stack">' +
         (state.options.vs
-          ? `<div class="bots">${BOTS.map((b, i) => `<button data-bot="${i}" aria-pressed="${i === state.options.bot}"><span class="ava">${svg({ type: b.p, color: 'b' })}</span><b>${b.name}</b>${b.lvl}</button>`).join('')}</div><div class="seg" role="group" aria-label="Your color">${[
+          ? `<div class="bots">${BOTS.map((b, i) => `<button data-bot="${i}" aria-pressed="${i === state.options.bot}"><span class="ava">${pieceSvg({ type: b.p, color: 'b' })}</span><b>${b.name}</b>${b.lvl}</button>`).join('')}</div><div class="seg" role="group" aria-label="Your color">${[
               ['w', 'White'],
               ['r', 'Random'],
               ['b', 'Black'],
@@ -712,7 +559,7 @@
         const e = state.play.path[j];
         if (e.g)
           say(
-            e.san + ' is ' + C[e.g.c][2],
+            e.san + ' is ' + GRADES[e.g.c][2],
             describe(state.play.path, j, e.g, e.ev[0], e.ev[1], spoil),
             {
               c: e.g.c,
@@ -733,13 +580,13 @@
       else if (bot && last.color !== state.play.you && i > 0) {
         tell(i - 1, true);
         const e = last;
-        foe = `<div class="foe">${e.g ? badge(e.g.c) : ''}<div><b>${bot.name} played ${moveNumber(i)}${e.san}</b><br>${e.g ? esc(describe(state.play.path, i, e.g, e.ev[0], e.ev[1], showEnd)).replace(/\n/g, ' ') : 'Looking at this move'}</div></div>`;
+        foe = `<div class="foe">${e.g ? gradeBadge(e.g.c) : ''}<div><b>${bot.name} played ${moveNumber(i)}${e.san}</b><br>${e.g ? escapeHtml(describe(state.play.path, i, e.g, e.ev[0], e.ev[1], showEnd)).replace(/\n/g, ' ') : 'Looking at this move'}</div></div>`;
       } else tell(i, !bot || last.color === state.play.you);
     }
     $('extra').innerHTML =
       foe +
       (state.hintMove && state.hintLevel
-        ? `<p class="cap2" style="margin-top:8px">Hint: ${esc(formatLine(pos(), [state.hintMove], 1))}. ${esc(cap(explainMove(pos(), state.hintMove, last?.move)?.reasons.join(', ') || ''))}.</p>`
+        ? `<p class="cap2" style="margin-top:8px">Hint: ${escapeHtml(formatLine(pos(), [state.hintMove], 1))}. ${escapeHtml(cap(explainMove(pos(), state.hintMove, last?.move)?.reasons.join(', ') || ''))}.</p>`
         : '') +
       `<div>${switches()}</div>`;
     moveList(
@@ -882,7 +729,7 @@
               : 'You lost'
             : colorName(w) + ' won';
     el.hidden = false;
-    el.innerHTML = `<button class="x" id="c-no" aria-label="Close">×</button><h2 id="card-t">${t}</h2><p class="${g.err ? 'bad' : ''}">${g.err ? esc(g.err) : (end ? end + '. ' : '') + (g.path.length > 1 ? 'See which moves were good and where the game turned.' : '')}</p>${g.path.length > 1 ? `<button class="b go big" id="c-yes">${g.err ? 'Try again' : 'Game Review'}</button>` : ''}<button class="b" id="c-new">New game</button>`;
+    el.innerHTML = `<button class="x" id="c-no" aria-label="Close">×</button><h2 id="card-t">${t}</h2><p class="${g.err ? 'bad' : ''}">${g.err ? escapeHtml(g.err) : (end ? end + '. ' : '') + (g.path.length > 1 ? 'See which moves were good and where the game turned.' : '')}</p>${g.path.length > 1 ? `<button class="b go big" id="c-yes">${g.err ? 'Try again' : 'Game Review'}</button>` : ''}<button class="b" id="c-new">New game</button>`;
     if (was) ($('c-yes') || $('c-new')).focus({ preventScroll: true });
   }
   function gameReview() {
@@ -1022,13 +869,13 @@
       );
       $('extra').innerHTML =
         graph() +
-        `<table class="sum" style="margin-top:10px"><thead><tr><th></th><th scope="col">${esc(nm.w || 'White')}</th><th scope="col">${esc(nm.b || 'Black')}</th></tr></thead><tbody><tr class="acc"><th scope="row">Accuracy</th><td><b>${f(a.w)}</b></td><td><b class="k">${f(a.b)}</b></td></tr>` +
-        Object.keys(C)
+        `<table class="sum" style="margin-top:10px"><thead><tr><th></th><th scope="col">${escapeHtml(nm.w || 'White')}</th><th scope="col">${escapeHtml(nm.b || 'Black')}</th></tr></thead><tbody><tr class="acc"><th scope="row">Accuracy</th><td><b>${f(a.w)}</b></td><td><b class="k">${f(a.b)}</b></td></tr>` +
+        Object.keys(GRADES)
           .map((c) => [c, cnt(c, 'w'), cnt(c, 'b')])
           .filter((x) => x[1] + x[2])
           .map(
             ([c, w, b]) =>
-              `<tr><th scope="row"><span>${badge(c)}${C[c][1]}</span></th><td>${w}</td><td>${b}</td></tr>`,
+              `<tr><th scope="row"><span>${gradeBadge(c)}${GRADES[c][1]}</span></th><td>${w}</td><td>${b}</td></tr>`,
           )
           .join('') +
         '</tbody></table>';
@@ -1039,7 +886,7 @@
       return;
     }
     say(
-      state.review.path[i].san + ' is ' + C[o.c][2],
+      state.review.path[i].san + ' is ' + GRADES[o.c][2],
       describe(state.review.path, i, o, state.review.ev[i], state.review.ev[i + 1]),
       {
         c: o.c,
@@ -1185,7 +1032,7 @@
       '<div class="stack">' +
       OPENINGS.map(
         (o) =>
-          `<button class="op" data-op="${o.id}">${mini(o.fen)}<div><h3>${o.title}</h3><p>${o.about}</p>${prog(o)}<p>${learned(o)} of ${o.lines.length} lessons learned</p></div></button>`,
+          `<button class="op" data-op="${o.id}">${miniBoard(o.fen)}<div><h3>${o.title}</h3><p>${o.about}</p>${prog(o)}<p>${learned(o)} of ${o.lines.length} lessons learned</p></div></button>`,
       ).join('') +
       '</div>';
   }
@@ -1408,7 +1255,7 @@
     if (o) {
       const t = o[0].eng ? o.map((m) => m.score) : names(o);
       $('extra').innerHTML =
-        `<div class="opts">${o.map((m, i) => `<button data-o="${i}"><b>${moveNumber(n)}${m.san}: ${esc(t[i])}</b>${esc(m.text)}</button>`).join('')}</div>`;
+        `<div class="opts">${o.map((m, i) => `<button data-o="${i}"><b>${moveNumber(n)}${m.san}: ${escapeHtml(t[i])}</b>${escapeHtml(m.text)}</button>`).join('')}</div>`;
     } else if (next.length)
       $('extra').innerHTML =
         `<p class="cap2" style="margin-bottom:6px">White moves covered in the course</p><div class="opts small">${next.map((m) => `<button data-w="${m.san}">${m.san}</button>`).join('')}</div>`;
@@ -1620,79 +1467,21 @@
     state.select(p && p.color === t.color && state.selected !== s ? s : null);
     refresh();
   }
-  const at = (e) =>
-    document.elementFromPoint(e.clientX, e.clientY)?.closest?.('#board button')?.dataset.s;
-  const drop = () => {
-      $('ghost')?.remove();
-      $('board').querySelector('.lift')?.classList.remove('lift');
+  boardView.bind({
+    canMove: () => !!target(),
+    isSelected: (square) => state.selected === square,
+    pick,
+    unselect() {
+      state.select(null);
+      refresh();
     },
-    drag = (e) => {
-      const g = $('ghost');
-      if (g) g.style.transform = `translate(${e.clientX - g.w / 2}px,${e.clientY - g.w / 2}px)`;
-    };
-  $('board').addEventListener('pointerdown', (e) => {
-    if (e.button || !target()) return;
-    const s = at(e);
-    if (!s) return;
-    e.preventDefault();
-    const wasSelected = state.selected === s;
-    dragging = { square: s, wasSelected };
-    if (!wasSelected) pick(s);
-    if (state.selected === s) {
-      const b = $('board').querySelector(`[data-s=${s}]`),
-        p = b.querySelector('svg.p'),
-        w = b.getBoundingClientRect().width,
-        g = document.createElement('div');
-      g.id = 'ghost';
-      g.w = w;
-      g.style.width = g.style.height = w + 'px';
-      g.innerHTML = p.outerHTML;
-      g.hidden = true;
-      document.body.append(g);
-      drag(e);
-    }
+    // to is undefined when the piece was dropped outside the board
+    drop(from, to) {
+      if (to && tryMove(from, to)) return;
+      state.select(null);
+      refresh();
+    },
   });
-  addEventListener('pointermove', (e) => {
-    const g = $('ghost');
-    if (!g || !dragging) return;
-    if (g.hidden && at(e) !== dragging.square) {
-      g.hidden = false;
-      $('board').querySelector(`[data-s=${dragging.square}]`)?.classList.add('lift');
-    }
-    drag(e);
-  });
-  addEventListener('pointerup', (e) => {
-    if (!dragging) return;
-    const s = at(e),
-      { square, wasSelected } = dragging;
-    dragging = null;
-    drop();
-    if (s === square) {
-      if (wasSelected) {
-        state.select(null);
-        refresh();
-      }
-      return;
-    }
-    if (state.selected === square) {
-      skipAnimation = true;
-      if (!s || !tryMove(square, s)) {
-        state.select(null);
-        refresh();
-      }
-      skipAnimation = false;
-    }
-  });
-  addEventListener('pointercancel', () => {
-    dragging = null;
-    drop();
-  });
-  $('board').addEventListener('click', (e) => {
-    if (e.detail === 0) {
-      const s = e.target.closest('button')?.dataset.s;
-      if (s) pick(s);
-    }
-  }); // Enter/Space from the keyboard
 
   // ---------- navigation and buttons ----------
   const go = (n) => {

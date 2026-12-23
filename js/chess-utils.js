@@ -1,4 +1,4 @@
-// Small chess helpers shared by the other files: piece names and values, colors, positions and moves.
+// Small helpers shared by the other files: piece names and values, colors, positions, moves and safe HTML text.
 globalThis.ChessApp ??= {};
 
 ChessApp.utils = (() => {
@@ -70,6 +70,10 @@ ChessApp.utils = (() => {
     return times >= 3 ? 'Threefold repetition' : '';
   }
 
+  // Makes text safe to put into HTML
+  const escapeHtml = (text) =>
+    String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+
   return {
     PIECE_NAMES,
     PIECE_VALUES,
@@ -83,5 +87,6 @@ ChessApp.utils = (() => {
     createMoveRecord,
     buildPath,
     findEnding,
+    escapeHtml,
   };
 })();
