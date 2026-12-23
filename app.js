@@ -38,6 +38,8 @@
     positionKey,
     applyUci,
   } = ChessApp.utils;
+  const { describeScore, formatLine, explainMove } = ChessApp.explain;
+  const Engine = ChessApp.engine;
 
   // ---------- opening library ----------
   const parse = (l) => {
@@ -702,7 +704,7 @@
       up = x.cp >= 0;
     el.className = 'on ' + (flip ? 'flip' : '');
     el.setAttribute('role', 'img');
-    el.setAttribute('aria-label', 'Evaluation: ' + Engine.score(x.cp));
+    el.setAttribute('aria-label', 'Evaluation: ' + describeScore(x.cp));
     if (!el.firstChild) el.innerHTML = '<i style="height:50%"></i><b></b>';
     el.offsetHeight;
     el.firstChild.style.height = w.toFixed(1) + '%';
@@ -713,17 +715,17 @@
   }
 
   // ---------- explaining a move ----------
-  const state = (x) => (x.uci ? Engine.score(x.cp) : x.cp ? 'checkmate' : 'a draw');
+  const state = (x) => (x.uci ? describeScore(x.cp) : x.cp ? 'checkmate' : 'a draw');
   // spoil=false hides how to punish the move (used for the computer's mistakes while you play)
   function describe(path, i, o, A, Bv, spoil = true) {
     const e = path[i],
       prev = path[i - 1]?.move,
       t = [],
-      why = (f, u, l) => cap(Engine.explain(f, u, l)?.why.join(', ') || ''),
+      why = (f, u, l) => cap(explainMove(f, u, l)?.reasons.join(', ') || ''),
       dot = (s) => s && s + '.',
       mine = dot(why(e.before, e.uci, prev)),
       course = taught(e),
-      best = o.loss ? Engine.line(e.before, [o.best], 1) : '';
+      best = o.loss ? formatLine(e.before, [o.best], 1) : '';
     if (o.c === 'book') {
       const n = Review.opening(path.slice(0, i + 1));
       t.push(n ? n + '.' : '', course || mine);
@@ -745,13 +747,13 @@
         if (r.uci)
           t.push(
             'The problem is ' +
-              Engine.line(e.fen, [r.uci], 1) +
+              formatLine(e.fen, [r.uci], 1) +
               '. ' +
               dot(why(e.fen, r.uci, e.move)),
           );
         t.push(
           'Better was ' + best + '. ' + dot(why(e.before, o.best, prev)),
-          'Likely line: ' + Engine.line(e.before, A[0].pv, 5),
+          'Likely line: ' + formatLine(e.before, A[0].pv, 5),
         );
       }
     } else {
@@ -858,7 +860,7 @@
     $('extra').innerHTML =
       foe +
       (tipU && hint
-        ? `<p class="cap2" style="margin-top:8px">Hint: ${esc(Engine.line(pos(), [tipU], 1))}. ${esc(cap(Engine.explain(pos(), tipU, last?.move)?.why.join(', ') || ''))}.</p>`
+        ? `<p class="cap2" style="margin-top:8px">Hint: ${esc(formatLine(pos(), [tipU], 1))}. ${esc(cap(explainMove(pos(), tipU, last?.move)?.reasons.join(', ') || ''))}.</p>`
         : '') +
       `<div>${switches()}</div>`;
     moveList(play.path, play.at, opt.coach ? (j) => play.path[j].g?.c : null);
@@ -1273,7 +1275,7 @@
         t.last = Review.entry(e.before, m, fen);
         t.msg = [h, x];
       },
-      why = cap(Engine.explain(e.before, uci, me.path[i - 1]?.move).why.join(', ')) + '.';
+      why = cap(explainMove(e.before, uci, me.path[i - 1]?.move).reasons.join(', ')) + '.';
     if (uci === o.best) good('Correct: ' + r.san, why);
     else if (uci === e.uci) t.msg = [r.san + ' was played in the game', 'Try another move.', true];
     else {
@@ -1286,7 +1288,7 @@
         if (!a) throw Error('no result');
         const w = Review.win(a[0].cp),
           loss = o.before - (e.color === 'w' ? w : 100 - w),
-          best = Engine.line(e.before, [o.best], 1);
+          best = formatLine(e.before, [o.best], 1);
         if (loss < 5)
           good(
             r.san + ' works',
@@ -1301,9 +1303,9 @@
             a[0].uci
               ? colorName(opponent(e.color)) +
                 ' answers ' +
-                Engine.line(fen, [a[0].uci], 1) +
+                formatLine(fen, [a[0].uci], 1) +
                 '. ' +
-                cap(Engine.explain(fen, a[0].uci, m).why.join(', ')) +
+                cap(explainMove(fen, a[0].uci, m).reasons.join(', ')) +
                 '.'
               : 'This move leads to a draw.',
             true,
@@ -1617,29 +1619,29 @@
       if (!live()) return;
       if (!res.length) throw Error('no move');
       const loss = was ? was.cp - res[0].cp : 0,
-        best = was && Engine.line(last.before, was.pv, 1);
+        best = was && formatLine(last.before, was.pv, 1);
       if (last.off)
         last.text =
           (loss >= 50 && was.uci !== last.from + last.to
             ? `This White move is a mistake. ${best} is better. `
-            : '') + `Evaluation: ${Engine.score(res[0].cp)}.`;
+            : '') + `Evaluation: ${describeScore(res[0].cp)}.`;
       const o = res
         .filter((x) => (Math.abs(x.cp) < 90000 ? x.cp - res[0].cp <= 25 : x === res[0]))
         .map((x) => {
-          const e = Engine.explain(last.fen, x.uci, last.move),
-            l = Engine.line(last.fen, x.pv, 5);
+          const e = explainMove(last.fen, x.uci, last.move),
+            l = formatLine(last.fen, x.pv, 5);
           return {
-            san: e.m.san,
-            from: e.m.from,
-            to: e.m.to,
+            san: e.move.san,
+            from: e.move.from,
+            to: e.move.to,
             color: 'b',
             before: last.fen,
-            fen: e.after,
+            fen: e.fenAfter,
             marks: [],
             eng: true,
-            move: e.m,
-            score: Engine.score(x.cp),
-            text: cap(e.why.join(', ')) + '.' + (x.pv.length > 1 ? ` Likely line: ${l}` : ''),
+            move: e.move,
+            score: describeScore(x.cp),
+            text: cap(e.reasons.join(', ')) + '.' + (x.pv.length > 1 ? ` Likely line: ${l}` : ''),
           };
         });
       g.wait = null;

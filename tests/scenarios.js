@@ -725,7 +725,13 @@ module.exports = {
         await p.run((opera) => {
           // The names below are the only place that needs changing when the modules move
           const E =
-              typeof Engine === 'undefined' ? { ...ChessApp.engine, ...ChessApp.explain } : Engine,
+              typeof Engine === 'undefined'
+                ? {
+                    score: ChessApp.explain.describeScore,
+                    line: ChessApp.explain.formatLine,
+                    explain: (...a) => ({ why: ChessApp.explain.explainMove(...a).reasons }),
+                  }
+                : Engine,
             R = typeof Review === 'undefined' ? ChessApp.review : Review,
             units = typeof COURSE === 'undefined' ? ChessApp.course : COURSE;
           const out = {
