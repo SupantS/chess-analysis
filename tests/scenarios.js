@@ -192,6 +192,18 @@ module.exports = {
         const ev = path.concat(null).map((_, i) => { const end = i === path.length && R.terminal(path[i - 1].fen); if (end) return end; const fen = path[i]?.before || path[i - 1].fen, legal = new Chess(fen).moves({ verbose: true }), h = __T.hash(fen), s = i % 2 ? -1 : 1, x = legal[h % legal.length], y = legal[(h + 1) % legal.length], pick = path[i] && h % 3 ? path[i].uci : x.from + x.to, cp = (h % 700) - 350; return [{ uci: pick, cp, pv: [pick] }, { uci: y.from + y.to, cp: cp - s * (h % 260), pv: [y.from + y.to] }]; });
         const r = R.rate(path, ev); (out.review ??= {})[id] = { grades: r.moves.map((m) => `${m.c} ${m.loss.toFixed(4)} ${m.acc.toFixed(4)}`), accuracy: r.acc, fen: path.at(-1).fen };
       }
+      // every score at which the grade changes, for a best move and for other moves, for White and Black
+      out.limits = {};
+      for (const i of [2, 9, 18]) for (const start of [-300, 0, 250]) for (const best of [true, false]) for (const slip of [0, 15]) {
+        const e = games.opera[i], legal = new Chess(e.before).moves({ verbose: true }), other = legal.find((m) => m.from + m.to !== e.uci), o = other ? other.from + other.to : 'a1a1', list = [];
+        const at = (cp) => {
+          const A = best ? [{ uci: e.uci, cp: start, pv: [] }, { uci: o, cp, pv: [] }] : [{ uci: o, cp: start, pv: [] }, { uci: e.uci, cp, pv: [] }];
+          return R.grade(e, A, [{ cp: best ? start : cp, uci: '', pv: [] }], games.opera[i - 1], { loss: slip, before: 60 }, false).c;
+        };
+        // coarse steps first, then every score where the grade changed
+        for (let cp = -900, last = ''; cp <= 900; cp += 30) if (at(cp) !== last) for (let x = last ? cp - 29 : cp; x <= cp; x++) { const g = at(x); if (g !== last) list.push(x + ' ' + (last = g)); }
+        out.limits[`${e.san} start ${start} ${best ? 'best' : 'other'} slip ${slip}`] = list.join(', ');
+      }
       out.line = E.line(games.opera[8].before, games.opera.slice(8, 14).map((e) => e.uci), 6); return out;
     }, OPERA));
   } },
