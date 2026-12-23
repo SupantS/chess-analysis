@@ -1,0 +1,52 @@
+{
+ "steps": [
+  {
+   "label": "focus on the open card",
+   "value": "c-yes"
+  },
+  {
+   "label": "focus right after closing",
+   "value": ""
+  },
+  {
+   "label": "focus in the browser a moment later",
+   "value": ""
+  }
+ ],
+ "errors": [],
+ "engine": [
+  "fetch engine/stockfish.wasm",
+  "worker engine/stockfish.js#blob",
+  "uci",
+  "setoption name Hash value 32",
+  "isready",
+  "setoption name MultiPV value 2",
+  "position fen rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+  "setoption name UCI_LimitStrength value false",
+  "go movetime 350",
+  "setoption name MultiPV value 2",
+  "position fen rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
+  "setoption name UCI_LimitStrength value false",
+  "go movetime 350",
+  "setoption name MultiPV value 80",
+  "position fen rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
+  "setoption name UCI_LimitStrength value false",
+  "go depth 4",
+  "setoption name MultiPV value 2",
+  "position fen rnbqkbnr/ppppppp1/8/7p/4P3/8/PPPP1PPP/RNBQKBNR w KQkq h6 0 2",
+  "setoption name UCI_LimitStrength value false",
+  "go movetime 350",
+  "setoption name MultiPV value 2",
+  "position fen rnbqkbnr/ppppppp1/8/7p/3PP3/8/PPP2PPP/RNBQKBNR b KQkq d3 0 2",
+  "setoption name UCI_LimitStrength value false",
+  "go movetime 350",
+  "setoption name MultiPV value 80",
+  "position fen rnbqkbnr/ppppppp1/8/7p/3PP3/8/PPP2PPP/RNBQKBNR b KQkq d3 0 2",
+  "setoption name UCI_LimitStrength value false",
+  "go depth 4",
+  "setoption name MultiPV value 2",
+  "position fen rnbqkbnr/1pppppp1/8/p6p/3PP3/8/PPP2PPP/RNBQKBNR w KQkq a6 0 3",
+  "setoption name UCI_LimitStrength value false",
+  "go movetime 350"
+ ]
+}

@@ -369,11 +369,14 @@
       .join('/');
   };
   T.snap = () => {
+    // a button that was just hidden stays the active element until the next frame
+    const active = document.activeElement;
+    const focused = active?.getClientRects().length ? active : null;
     const o = {
       hash: location.hash,
       mode: document.body.dataset.mode,
       fen: boardFen(),
-      focus: document.activeElement?.id || document.activeElement?.dataset?.s || '',
+      focus: focused?.id || focused?.dataset.s || '',
     };
     o.current = [...document.querySelectorAll('.side [aria-current]')].map((e) => e.id).join();
     o.back = $('#back').hidden ? '' : $('#back').dataset.to;

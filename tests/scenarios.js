@@ -410,6 +410,31 @@ module.exports = {
       await p.snap('stalemate');
     },
   },
+  // Chrome moves the focus away from a hidden button only when it draws the next frame. A snapshot must not depend on that.
+  'card-closed-focus': {
+    async run(p) {
+      await p.open();
+      await p.click('#pstart');
+      await p.move('e2e4 d2d4');
+      await p.click('#presign');
+      await p.click('#presign');
+      p.note('focus on the open card', await p.run(() => __T.snap().focus));
+      p.note(
+        'focus right after closing',
+        await p.run(() => {
+          document.querySelector('#c-no').click();
+          return __T.snap().focus;
+        }),
+      );
+      p.note(
+        'focus in the browser a moment later',
+        await p.run(async () => {
+          await new Promise((done) => requestAnimationFrame(() => __T.sleep(50).then(done)));
+          return document.activeElement.id;
+        }),
+      );
+    },
+  },
   'same-game-twice': {
     async run(p) {
       await twoPlayers(p);
