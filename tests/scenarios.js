@@ -1,210 +1,850 @@
 // Every scenario drives the site the way a user would and takes snapshots of the whole screen, the saved data and the engine commands.
-const OPERA = '[Event "Paris"]\n[White "Morphy"]\n[Black "Duke Karl"]\n[Result "1-0"]\n\n1. e4 e5 2. Nf3 d6 3. d4 {a comment} Bg4 4. dxe5 Bxf3 5. Qxf3 dxe5 6. Bc4 Nf6 7. Qb3 Qe7 (7... Qd7 8. Qxb7) 8. Nc3 c6 9. Bg5 $1 b5 10. Nxb5 cxb5 11. Bxb5+ Nbd7 12. O-O-O Rd8 13. Rxd7 Rxd7 14. Rd1 Qe6 15. Bxd7+ Nxd7 16. Qb8+ Nxb8 17. Rd8# 1-0';
+const OPERA =
+  '[Event "Paris"]\n[White "Morphy"]\n[Black "Duke Karl"]\n[Result "1-0"]\n\n1. e4 e5 2. Nf3 d6 3. d4 {a comment} Bg4 4. dxe5 Bxf3 5. Qxf3 dxe5 6. Bc4 Nf6 7. Qb3 Qe7 (7... Qd7 8. Qxb7) 8. Nc3 c6 9. Bg5 $1 b5 10. Nxb5 cxb5 11. Bxb5+ Nbd7 12. O-O-O Rd8 13. Rxd7 Rxd7 14. Rd1 Qe6 15. Bxd7+ Nxd7 16. Qb8+ Nxb8 17. Rd8# 1-0';
 const MATE = 'e2e4 e7e5 d1h5 b8c6 f1c4 g8f6 h5f7';
 const uci = (page, sans) => page.run((s) => __T.toUci(s).join(' '), sans.split(' '));
 // San text of the lesson that is open
-const lessonMoves = (page) => page.run(() => __T.toUci([...document.querySelectorAll('#moves [data-p]')].map((b) => b.firstChild.textContent)));
-const twoPlayers = async (page, ...switches) => { await page.open(); await page.click('[data-tab=both]'); for (const s of switches) await page.click(s); await page.click('#pstart'); };
-const review = async (page, text) => { await page.go('review'); await page.run((t) => __T.type('#pgn', t), text); await page.click('#rvpgn'); };
+const lessonMoves = (page) =>
+  page.run(() =>
+    __T.toUci(
+      [...document.querySelectorAll('#moves [data-p]')].map((b) => b.firstChild.textContent),
+    ),
+  );
+const twoPlayers = async (page, ...switches) => {
+  await page.open();
+  await page.click('[data-tab=both]');
+  for (const s of switches) await page.click(s);
+  await page.click('#pstart');
+};
+const review = async (page, text) => {
+  await page.go('review');
+  await page.run((t) => __T.type('#pgn', t), text);
+  await page.click('#rvpgn');
+};
 
 module.exports = {
-  'play-setup': { async run(p) {
-    await p.open(); await p.snap('first visit');
-    for (const b of [0, 2, 5]) { await p.click(`[data-bot="${b}"]`); await p.snap('opponent ' + b); }
-    for (const s of ['b', 'r', 'w']) { await p.click(`[data-side=${s}]`); await p.snap('color ' + s); }
-    await p.click('#o-coach'); await p.click('#o-bar'); await p.snap('coach and bar off');
-    await p.click('[data-tab=both]'); await p.snap('two players');
-    await p.click('#o-hint'); await p.click('#o-flip'); await p.snap('hints and auto-flip on');
-    await p.reload(); await p.snap('switches kept after reload');
-  } },
-  'computer-white': { async run(p) {
-    await p.open(); await p.click('[data-bot="3"]'); await p.click('#pstart'); await p.snap('started');
-    await p.move('e2e4'); await p.snap('e4 and reply');
-    await p.move('d2d3'); await p.snap('d3 and reply');
-    await p.click('#phint'); await p.snap('hint');
-    await p.move('g1f3'); await p.snap('Nf3 and reply');
-    for (const b of ['xprev', 'xfirst', 'xnext', 'xlast', 'xflip', 'xflip']) { await p.click('#' + b); await p.snap(b); }
-    await p.click('#pundo'); await p.snap('take back');
-    await p.move('g1f3'); await p.snap('played again');
-    await p.click('#o-coach'); await p.snap('coach off'); await p.click('#o-bar'); await p.snap('bar off');
-    await p.click('#o-coach'); await p.click('#o-bar'); await p.snap('both on');
-    await p.click('#presign'); await p.snap('resign asks'); await p.click('#presign'); await p.snap('resigned');
-    await p.click('#c-no'); await p.snap('card closed');
-    await p.click('#greview'); await p.snap('review from the game'); await p.click('#rvback'); await p.snap('back to the game');
-    await p.click('#pnew'); await p.snap('new game'); await p.click('#pback'); await p.snap('last game restored');
-  } },
-  'computer-levels': { async run(p) {
-    await p.open(); await p.click('[data-side=b]');
-    for (const b of [0, 1, 2, 3, 4, 5]) { await p.click(`[data-bot="${b}"]`); await p.click('#pstart'); await p.snap(`level ${b} opens`); await p.move('g8f6'); await p.snap(`level ${b} replies`); await p.click('#pundo'); await p.snap(`level ${b} take back`); await p.click('#presign'); await p.click('#presign'); await p.click('#c-new'); }
-  } },
-  'computer-interrupted': { async run(p) {
-    await p.open(); await p.click('#pstart'); await p.move('e2e4'); await p.snap('engine warm');
-    await p.run(() => { __T.hold = true; __T.log.length = 0; }); await p.move('d2d4'); await p.snap('thinking');
-    await p.go('openings'); await p.snap('left while thinking');
-    await p.run(async () => { __T.hold = false; await __T.settle(); }); await p.go('play'); await p.snap('returned and answered');
-  } },
-  'two-players': { async run(p) {
-    await twoPlayers(p, '#o-hint', '#o-flip'); await p.snap('started');
-    await p.move('e2e4'); await p.snap('e4, board turned'); await p.click('#phint'); await p.snap('hint for Black');
-    await p.move('c7c5'); await p.move('g1f3'); await p.snap('after Nf3');
-    await p.click('#xprev'); await p.snap('undo step'); await p.click('#xnext'); await p.snap('redo step');
-    await p.click('#xprev'); await p.click('#xprev'); await p.move('e7e5'); await p.snap('another line from here');
-    await p.move('d1h5 e8e7'); await p.snap('blunder'); await p.click('#pundo'); await p.snap('take back');
-    await p.click('#o-flip'); await p.move('g8f6'); await p.snap('auto-flip off'); await p.click('#o-hint'); await p.snap('hints off');
-    await p.reload(); await p.snap('game kept after reload');
-    await p.click('#finish'); await p.snap('finish card'); await p.key('Escape'); await p.snap('Escape closes card');
-    await p.key('ArrowLeft'); await p.snap('left arrow'); await p.key('ArrowRight'); await p.snap('right arrow');
-    await p.click('#moves [data-p="1"]'); await p.snap('click move 1');
-  } },
-  'mate-and-review': { async run(p) {
-    await twoPlayers(p); await p.move(MATE); await p.snap('checkmate card');
-    await p.click('#c-yes'); await p.snap('summary');
-    for (let i = 1; i <= 7; i++) { await p.click(i === 1 ? '#vnext' : '#xnext'); await p.snap('ply ' + i); }
-    await p.click('#moves [data-p="6"]'); await p.click('#rvtry'); await p.snap('retry');
-    await p.move('g8f6'); await p.snap('same move again'); await p.move('a7a6'); await p.snap('another bad move');
-    await p.click('#hint'); await p.snap('retry hint 1'); await p.click('#hint'); await p.snap('retry hint 2');
-    const best = await p.run(() => { const h = [...document.querySelectorAll('#board .hint')].map((b) => b.dataset.s), sq = h.find((s) => document.querySelector(`#board [data-s=${s}]`).ariaLabel.includes('black')); return sq + h.find((s) => s !== sq); });
-    await p.move(best); await p.snap('best move ' + best); await p.click('#rvshow'); await p.snap('back to review');
-    await p.click('#rvcont'); await p.snap('play from here'); await p.move('g7g6'); await p.snap('continued');
-    await p.click('#pnew'); await p.click('#pback'); await p.snap('restore');
-  } },
-  'game-endings': { async run(p) {
-    const start = () => p.click('#pstart');
-    await twoPlayers(p); await p.move(await uci(p, 'e4 d5 exd5 c6 dxc6 h6 cxb7 h5')); await p.move('b7a8'); await p.snap('promotion choice');
-    await p.click('[data-q=""]'); await p.snap('promotion cancelled'); await p.move('b7a8'); await p.click('[data-q=n]'); await p.snap('promoted to a knight');
-    await p.click('#pnew'); await start(); await p.move('g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8'); await p.snap('threefold repetition');
-    await p.click('#c-new'); await start(); await p.move(await uci(p, 'e3 a5 Qh5 Ra6 Qxa5 h5 h4 Rah6 Qxc7 f6 Qxd7+ Kf7 Qxb7 Qd3 Qxb8 Qh7 Qxc8 Kg6 Qe6')); await p.snap('stalemate');
-  } },
-  'same-game-twice': { async run(p) {
-    await twoPlayers(p); await p.move(MATE); await p.click('#c-new'); await p.click('#pstart'); await p.move(MATE); await p.snap('no card the second time (known issue 5)');
-  } },
-  'drag-and-select': { async run(p) {
-    await twoPlayers(p); await p.run(() => __T.tap('e2')); await p.snap('selected'); await p.run(() => __T.tap('d2')); await p.snap('other piece selected');
-    await p.run(() => __T.tap('d2')); await p.snap('deselected'); await p.move('e2e5'); await p.snap('illegal move ignored');
-    await p.run(() => __T.tap('e2'));
-    await p.mouse('mousePressed', 'g1'); await p.mouse('mouseMoved', 'g2'); await p.mouse('mouseMoved', 'f3');
-    p.note('while dragging', await p.run(() => ({ ghost: !document.querySelector('#ghost').hidden, lifted: document.querySelector('.lift').dataset.s })));
-    await p.mouse('mouseReleased', 'f3'); await p.settle(); await p.snap('dropped on f3');
-    await p.mouse('mousePressed', 'e7'); await p.mouse('mouseMoved', 'e2'); await p.mouse('mouseReleased', 'e2'); await p.settle(); await p.snap('dropped on a wrong square');
-    await p.mouse('mousePressed', 'e7'); await p.mouse('mouseReleased', 'e7'); await p.settle(); await p.snap('clicked to select');
-    await p.mouse('mousePressed', 'e5'); await p.mouse('mouseReleased', 'e5'); await p.settle(); await p.snap('clicked to move');
-  } },
-  'pgn-review': { async run(p, { shot }) {
-    await p.open('#review'); await p.snap('review page');
-    for (const [n, t] of Object.entries({ empty: '', garbage: 'hello world', 'bad move': '1. e4 e5 2. Ke3', 'one move': '1. e4', 'two games': OPERA + '\n\n' + OPERA, 'other start': '[FEN "8/8/8/8/8/8/4K3/7k w - - 0 1"]\n\n1. Kd2 Kg2' })) { await review(p, t); await p.snap('refused: ' + n); }
-    await review(p, OPERA); await p.snap('summary'); await shot('review-summary');
-    await p.run(async () => { const r = document.querySelector('#graph').getBoundingClientRect(); document.querySelector('#graph').dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: r.x + r.width / 2, clientY: r.y + 20 })); }); await p.snap('graph tooltip');
-    for (let i = 1; i <= 33; i++) { await p.click(i === 1 ? '#vnext' : '#xnext'); await p.snap('ply ' + i); }
-    await shot('review-last-move'); await p.click('#rvsum');
-    for (let i = 0; i < 12 && (await p.run(() => !document.querySelector('#rvkey').disabled)); i++) { await p.click('#rvkey'); await p.snap('key moment ' + (i + 1)); }
-    await p.click('#xflip'); await p.snap('flipped'); await p.click('#moves [data-p="10"]'); await p.click('#rvcont'); await p.snap('play from move 10');
-    await p.go('review'); await p.snap('finished review is still there'); await p.click('#rvsum'); await p.click('#rvnew'); await p.snap('text kept for another review'); await p.click('#spd'); await p.click('#rvpgn'); await p.snap('deep review');
-  } },
-  'openings-lessons': { async run(p, { shot }) {
-    await p.open('#openings'); await p.snap('hub'); await p.click('[data-op=sicilian]'); await p.snap('lesson list'); await shot('openings');
-    const ids = await p.run(() => [...document.querySelectorAll('[data-l]')].map((b) => b.dataset.l)); p.note('lesson ids', ids);
-    for (const id of ids) {
-      await p.go(id); await p.snap(id); const n = await p.run(() => document.querySelectorAll('#moves [data-p]').length);
-      if (id === ids[1]) for (let i = 1; i <= n; i++) { await p.click('#vnext'); await p.snap(`${id} step ${i}`); }
-      else { await p.click(`#moves [data-p="${n}"]`); await p.snap(id + ' end'); }
-    }
-    await p.click('#back'); await p.snap('back to list'); await p.click('[data-tab=plans]'); await p.snap('plans'); await p.click('#back'); await p.snap('back to hub');
-  } },
-  'openings-practice': { async run(p) {
-    await p.open('#sicilian'); const ids = await p.run(() => [...document.querySelectorAll('[data-l]')].map((b) => b.dataset.l));
-    for (const id of ids) {
-      await p.go(id); const line = await lessonMoves(p); await p.click('#todrill'.concat('')).catch(() => p.click('[data-tab=drill]')); if (id === ids[1]) await p.snap('practice starts');
-      for (let i = 0; i < line.length; i++) { if (!(await p.run(() => document.querySelector('#board').className))) break; const at = await p.run(() => document.querySelectorAll('#moves [data-p]').length); await p.move(line[at]); if (id === ids[1]) await p.snap('practice ' + at); }
-      await p.snap(id + ' finished');
-    }
-    await p.go(ids[1]); await p.click('[data-tab=drill]');
-    for (let i = 1; i <= 3; i++) { await p.move('a7a6'); await p.snap('wrong move ' + i); }
-    await p.click('#restart'); await p.click('#hint'); await p.snap('hint 1'); await p.click('#hint'); await p.snap('hint 2');
-    await p.go('sicilian'); await p.snap('progress'); await p.click('#reset'); await p.snap('reset asks'); await p.click('#reset'); await p.snap('progress reset');
-  } },
-  'openings-quiz': { async run(p) {
-    await p.open('#sicilian'); await p.click('[data-tab=quiz]'); await p.snap('question 1'); await p.click('#qs'); await p.snap('answer shown'); await p.click('#qn');
-    for (let i = 2; i <= 10; i++) {
-      await p.snap('question ' + i);
-      const legal = await p.run(() => { const c = document.querySelector('#goal').textContent.includes('White') ? 'white' : 'black'; return [...document.querySelectorAll('#board button')].filter((b) => b.ariaLabel.includes(c)).map((b) => b.dataset.s); });
-      const played = await p.run(async (from) => { for (const s of from) { __T.tap(s); const to = document.querySelector('#board .to'); if (to) { const u = s + to.dataset.s; __T.tap(to.dataset.s); await __T.settle(); return u; } } }, i % 2 ? legal : legal.reverse());
-      await p.snap(`question ${i} answered ${played}`); await p.click('#qn');
-    }
-    await p.snap('result'); await p.click('#again'); await p.snap('new quiz'); await p.click('#back'); await p.snap('best score');
-  } },
-  'openings-random': { async run(p) {
-    await p.open('#sicilian'); await p.click('[data-tab=mix]'); await p.snap('choose lessons'); await p.click('#mnone'); await p.snap('none'); await p.click('#u-dragon'); await p.snap('one group');
-    await p.click('#m-dragon-classical'); await p.snap('half a group'); await p.click('#mixgo'); await p.snap('round 1'); await p.click('#hint'); await p.snap('hint'); await p.move('a7a6'); await p.snap('wrong move');
-    await p.click('#setup'); await p.click('#mall'); await p.click('#mnew'); await p.snap('not learned yet'); await p.click('#mixgo'); await p.click('#setup'); await p.reload(); await p.go('sicilian'); await p.click('[data-tab=mix]'); await p.snap('selection kept');
-  } },
-  'openings-explore': { async run(p) {
-    await p.open('#sicilian'); await p.click('[data-tab=white]'); await p.snap('start'); await p.click('[data-w=e4]'); await p.snap('course reply'); await p.move('g1f3'); await p.snap('choices');
-    await p.click('[data-o="0"]'); await p.snap('choice taken'); await p.click('#wundo'); await p.snap('take back'); await p.move('h2h4'); await p.snap('off course');
-    if (await p.run(() => !!document.querySelector('[data-o]'))) { await p.click('[data-o="0"]'); await p.snap('engine choice taken'); }
-    await p.move('d2d4'); await p.snap('next move'); await p.click('#finish'); await p.snap('finish card'); await p.click('#c-yes'); await p.snap('review'); await p.click('#vnext'); await p.snap('review ply 1'); await p.click('#back'); await p.snap('back to explore');
-    await p.click('#wnew'); await p.snap('new game');
-  } },
-  'saved-data': { options: { saved: { done: ['open-sicilian', 'dragon-yugoslav', 'dragon-classical'], best: 7, mix: ['dragon-yugoslav'], free: ['e4', 'c5', 'Nf3'] } }, async run(p) {
-    await p.open(); await p.snap('old format: free game became a two-player game'); await p.go('sicilian'); await p.snap('old progress and best score'); await p.click('[data-tab=mix]'); await p.snap('old selection');
-    await p.go('play'); await p.move('d7d6'); await p.snap('saved in the new format'); await p.reload(); await p.snap('loaded again');
-    await p.click('#pnew'); await p.snap('restore is offered'); await p.reload(); await p.snap('restore after reload (known issue 4)');
-  } },
-  'saved-computer-game': { options: { saved: { done: [], bests: { sicilian: 9 }, opt: { vs: true, bot: 4, side: 'b', coach: false, bar: true }, play: { m: ['e4', 'c5', 'Nf3'], bot: 4, you: 'b', over: '', on: true } } }, async run(p) { await p.open(); await p.snap('resumed as Black'); await p.move('d7d6'); await p.snap('continued'); } },
-  'saved-broken': { options: { saved: '{broken' }, async run(p) { await p.open(); await p.snap('unreadable data'); } },
-  'saved-odd-values': { options: { saved: { done: 5, mix: 'x', opt: { bot: 99 }, play: { m: ['e4', 'zz'], bot: 77 } } }, async run(p) { await p.open(); await p.snap('odd values'); } },
-  'save-refused': { async run(p) { await twoPlayers(p); await p.run(() => { Storage.prototype.setItem = () => { throw Error('full'); }; }); await p.move('e2e4'); await p.snap('save fails without a message (known issue 3)'); } },
-  'engine-fails': { async run(p) {
-    await p.open(); await p.run(() => { __T.fail = 'fetch'; }); await p.click('#pstart'); await p.move('e2e4'); await p.snap('no engine in a computer game'); await p.run(() => { __T.fail = ''; }); await p.click('#pretry'); await p.snap('try again works');
-  } },
-  'engine-fails-elsewhere': { async run(p) {
-    await p.open(); await p.run(() => { __T.fail = 'worker'; }); await review(p, OPERA); await p.snap('review'); await p.go('sicilian'); await p.click('[data-tab=white]'); await p.move('h2h4'); await p.snap('explore');
-    await p.run(() => { __T.fail = ''; }); await p.click('#wretry'); await p.snap('explore try again');
-  } },
-  'engine-crashes': { async run(p) {
-    await p.open(); await p.click('#pstart'); await p.move('e2e4'); await p.run(async () => { __T.hold = true; __T.tap('d2'); __T.tap('d4'); await __T.sleep(20); __T.workers.at(-1).onerror({ message: 'crash' }); __T.busy = 0; __T.hold = false; await __T.settle(); }); await p.snap('worker crashed while thinking');
-    if (await p.run(() => !!document.querySelector('#pretry'))) { await p.click('#pretry'); await p.snap('try again'); }
-  } },
-  'review-cancelled': { async run(p) {
-    await p.open(); await p.run(() => { __T.hold = true; }); await review(p, OPERA); await p.snap('running'); await p.click('#rvstop'); await p.snap('cancelled');
-  } },
-  'opened-as-file': { options: { file: true, real: true }, async run(p) {
-    await p.open(); await p.run(() => __T.sleep(200)); await p.snap('page opened without a server'); await p.run(() => document.querySelector('#pstart').click()); await p.run(() => __T.sleep(400)); await p.run(() => { __T.errors.length = 0; }); await p.snap('engine message');
-  } },
-  layout: { async run(p, { shot }) {
-    for (const [w, h] of [[1440, 800], [1024, 700], [767, 595], [375, 700]]) {
-      await p.resize(w, h); if (w === 1440) await p.open('#play'); else { await p.run(() => localStorage.clear()); await p.reload(); } const at = (n) => p.run(() => __T.layout()).then((v) => p.note(`${w}x${h} ${n}`, v));
-      await p.click('[data-tab=both]'); await p.run(() => __T.sleep(400)); await at('setup'); await shot(`setup-${w}`); await p.click('#pstart'); await p.move(MATE); await p.run(() => __T.sleep(400)); await at('card'); await shot(`card-${w}`); await p.click('#c-no'); await at('game'); await shot(`game-${w}`);
-      await p.go('sicilian'); await at('lessons'); await p.go('dragon-yugoslav'); await at('lesson'); await p.go('review'); await at('review page'); await p.go('play');
-    }
-  } },
-  logic: { async run(p) {
-    await p.open();
-    p.note('logic', await p.run((opera) => {
-      // The names below are the only place that needs changing when the modules move
-      const E = typeof Engine === 'undefined' ? { ...ChessApp.engine, ...ChessApp.explain } : Engine, R = typeof Review === 'undefined' ? ChessApp.review : Review, units = typeof COURSE === 'undefined' ? ChessApp.course : COURSE;
-      const out = { explain: {}, openings: {}, score: [0, 29, 30, -150, 99997, -99999, 100000, -100000].map(E.score), win: [-500, -100, 0, 100, 900].map(R.win) };
-      const games = { opera: R.readPgn(opera).path };
-      for (const u of units) for (const l of u.lines) games[l.id] = R.build(l.pgn.replace(/\{[^}]*\}/g, ' ').trim().split(/\s+/));
-      for (const [id, path] of Object.entries(games)) {
-        out.explain[id] = path.map((e, i) => `${e.san}: ${E.explain(e.before, e.uci, path[i - 1]?.move).why.join(', ')}`);
-        out.openings[id] = R.opening(path);
-        // made-up evaluations, the same every time, to test grades and accuracy without an engine
-        const ev = path.concat(null).map((_, i) => { const end = i === path.length && R.terminal(path[i - 1].fen); if (end) return end; const fen = path[i]?.before || path[i - 1].fen, legal = new Chess(fen).moves({ verbose: true }), h = __T.hash(fen), s = i % 2 ? -1 : 1, x = legal[h % legal.length], y = legal[(h + 1) % legal.length], pick = path[i] && h % 3 ? path[i].uci : x.from + x.to, cp = (h % 700) - 350; return [{ uci: pick, cp, pv: [pick] }, { uci: y.from + y.to, cp: cp - s * (h % 260), pv: [y.from + y.to] }]; });
-        const r = R.rate(path, ev); (out.review ??= {})[id] = { grades: r.moves.map((m) => `${m.c} ${m.loss.toFixed(4)} ${m.acc.toFixed(4)}`), accuracy: r.acc, fen: path.at(-1).fen };
+  'play-setup': {
+    async run(p) {
+      await p.open();
+      await p.snap('first visit');
+      for (const b of [0, 2, 5]) {
+        await p.click(`[data-bot="${b}"]`);
+        await p.snap('opponent ' + b);
       }
-      // every score at which the grade changes, for a best move and for other moves, for White and Black
-      out.limits = {};
-      for (const i of [2, 9, 18]) for (const start of [-300, 0, 250]) for (const best of [true, false]) for (const slip of [0, 15]) {
-        const e = games.opera[i], legal = new Chess(e.before).moves({ verbose: true }), other = legal.find((m) => m.from + m.to !== e.uci), o = other ? other.from + other.to : 'a1a1', list = [];
-        const at = (cp) => {
-          const A = best ? [{ uci: e.uci, cp: start, pv: [] }, { uci: o, cp, pv: [] }] : [{ uci: o, cp: start, pv: [] }, { uci: e.uci, cp, pv: [] }];
-          return R.grade(e, A, [{ cp: best ? start : cp, uci: '', pv: [] }], games.opera[i - 1], { loss: slip, before: 60 }, false).c;
+      for (const s of ['b', 'r', 'w']) {
+        await p.click(`[data-side=${s}]`);
+        await p.snap('color ' + s);
+      }
+      await p.click('#o-coach');
+      await p.click('#o-bar');
+      await p.snap('coach and bar off');
+      await p.click('[data-tab=both]');
+      await p.snap('two players');
+      await p.click('#o-hint');
+      await p.click('#o-flip');
+      await p.snap('hints and auto-flip on');
+      await p.reload();
+      await p.snap('switches kept after reload');
+    },
+  },
+  'computer-white': {
+    async run(p) {
+      await p.open();
+      await p.click('[data-bot="3"]');
+      await p.click('#pstart');
+      await p.snap('started');
+      await p.move('e2e4');
+      await p.snap('e4 and reply');
+      await p.move('d2d3');
+      await p.snap('d3 and reply');
+      await p.click('#phint');
+      await p.snap('hint');
+      await p.move('g1f3');
+      await p.snap('Nf3 and reply');
+      for (const b of ['xprev', 'xfirst', 'xnext', 'xlast', 'xflip', 'xflip']) {
+        await p.click('#' + b);
+        await p.snap(b);
+      }
+      await p.click('#pundo');
+      await p.snap('take back');
+      await p.move('g1f3');
+      await p.snap('played again');
+      await p.click('#o-coach');
+      await p.snap('coach off');
+      await p.click('#o-bar');
+      await p.snap('bar off');
+      await p.click('#o-coach');
+      await p.click('#o-bar');
+      await p.snap('both on');
+      await p.click('#presign');
+      await p.snap('resign asks');
+      await p.click('#presign');
+      await p.snap('resigned');
+      await p.click('#c-no');
+      await p.snap('card closed');
+      await p.click('#greview');
+      await p.snap('review from the game');
+      await p.click('#rvback');
+      await p.snap('back to the game');
+      await p.click('#pnew');
+      await p.snap('new game');
+      await p.click('#pback');
+      await p.snap('last game restored');
+    },
+  },
+  'computer-levels': {
+    async run(p) {
+      await p.open();
+      await p.click('[data-side=b]');
+      for (const b of [0, 1, 2, 3, 4, 5]) {
+        await p.click(`[data-bot="${b}"]`);
+        await p.click('#pstart');
+        await p.snap(`level ${b} opens`);
+        await p.move('g8f6');
+        await p.snap(`level ${b} replies`);
+        await p.click('#pundo');
+        await p.snap(`level ${b} take back`);
+        await p.click('#presign');
+        await p.click('#presign');
+        await p.click('#c-new');
+      }
+    },
+  },
+  'computer-interrupted': {
+    async run(p) {
+      await p.open();
+      await p.click('#pstart');
+      await p.move('e2e4');
+      await p.snap('engine warm');
+      await p.run(() => {
+        __T.hold = true;
+        __T.log.length = 0;
+      });
+      await p.move('d2d4');
+      await p.snap('thinking');
+      await p.go('openings');
+      await p.snap('left while thinking');
+      await p.run(async () => {
+        __T.hold = false;
+        await __T.settle();
+      });
+      await p.go('play');
+      await p.snap('returned and answered');
+    },
+  },
+  'two-players': {
+    async run(p) {
+      await twoPlayers(p, '#o-hint', '#o-flip');
+      await p.snap('started');
+      await p.move('e2e4');
+      await p.snap('e4, board turned');
+      await p.click('#phint');
+      await p.snap('hint for Black');
+      await p.move('c7c5');
+      await p.move('g1f3');
+      await p.snap('after Nf3');
+      await p.click('#xprev');
+      await p.snap('undo step');
+      await p.click('#xnext');
+      await p.snap('redo step');
+      await p.click('#xprev');
+      await p.click('#xprev');
+      await p.move('e7e5');
+      await p.snap('another line from here');
+      await p.move('d1h5 e8e7');
+      await p.snap('blunder');
+      await p.click('#pundo');
+      await p.snap('take back');
+      await p.click('#o-flip');
+      await p.move('g8f6');
+      await p.snap('auto-flip off');
+      await p.click('#o-hint');
+      await p.snap('hints off');
+      await p.reload();
+      await p.snap('game kept after reload');
+      await p.click('#finish');
+      await p.snap('finish card');
+      await p.key('Escape');
+      await p.snap('Escape closes card');
+      await p.key('ArrowLeft');
+      await p.snap('left arrow');
+      await p.key('ArrowRight');
+      await p.snap('right arrow');
+      await p.click('#moves [data-p="1"]');
+      await p.snap('click move 1');
+    },
+  },
+  'mate-and-review': {
+    async run(p) {
+      await twoPlayers(p);
+      await p.move(MATE);
+      await p.snap('checkmate card');
+      await p.click('#c-yes');
+      await p.snap('summary');
+      for (let i = 1; i <= 7; i++) {
+        await p.click(i === 1 ? '#vnext' : '#xnext');
+        await p.snap('ply ' + i);
+      }
+      await p.click('#moves [data-p="6"]');
+      await p.click('#rvtry');
+      await p.snap('retry');
+      await p.move('g8f6');
+      await p.snap('same move again');
+      await p.move('a7a6');
+      await p.snap('another bad move');
+      await p.click('#hint');
+      await p.snap('retry hint 1');
+      await p.click('#hint');
+      await p.snap('retry hint 2');
+      const best = await p.run(() => {
+        const h = [...document.querySelectorAll('#board .hint')].map((b) => b.dataset.s),
+          sq = h.find((s) =>
+            document.querySelector(`#board [data-s=${s}]`).ariaLabel.includes('black'),
+          );
+        return sq + h.find((s) => s !== sq);
+      });
+      await p.move(best);
+      await p.snap('best move ' + best);
+      await p.click('#rvshow');
+      await p.snap('back to review');
+      await p.click('#rvcont');
+      await p.snap('play from here');
+      await p.move('g7g6');
+      await p.snap('continued');
+      await p.click('#pnew');
+      await p.click('#pback');
+      await p.snap('restore');
+    },
+  },
+  'game-endings': {
+    async run(p) {
+      const start = () => p.click('#pstart');
+      await twoPlayers(p);
+      await p.move(await uci(p, 'e4 d5 exd5 c6 dxc6 h6 cxb7 h5'));
+      await p.move('b7a8');
+      await p.snap('promotion choice');
+      await p.click('[data-q=""]');
+      await p.snap('promotion cancelled');
+      await p.move('b7a8');
+      await p.click('[data-q=n]');
+      await p.snap('promoted to a knight');
+      await p.click('#pnew');
+      await start();
+      await p.move('g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8');
+      await p.snap('threefold repetition');
+      await p.click('#c-new');
+      await start();
+      await p.move(
+        await uci(
+          p,
+          'e3 a5 Qh5 Ra6 Qxa5 h5 h4 Rah6 Qxc7 f6 Qxd7+ Kf7 Qxb7 Qd3 Qxb8 Qh7 Qxc8 Kg6 Qe6',
+        ),
+      );
+      await p.snap('stalemate');
+    },
+  },
+  'same-game-twice': {
+    async run(p) {
+      await twoPlayers(p);
+      await p.move(MATE);
+      await p.click('#c-new');
+      await p.click('#pstart');
+      await p.move(MATE);
+      await p.snap('no card the second time (known issue 5)');
+    },
+  },
+  'drag-and-select': {
+    async run(p) {
+      await twoPlayers(p);
+      await p.run(() => __T.tap('e2'));
+      await p.snap('selected');
+      await p.run(() => __T.tap('d2'));
+      await p.snap('other piece selected');
+      await p.run(() => __T.tap('d2'));
+      await p.snap('deselected');
+      await p.move('e2e5');
+      await p.snap('illegal move ignored');
+      await p.run(() => __T.tap('e2'));
+      await p.mouse('mousePressed', 'g1');
+      await p.mouse('mouseMoved', 'g2');
+      await p.mouse('mouseMoved', 'f3');
+      p.note(
+        'while dragging',
+        await p.run(() => ({
+          ghost: !document.querySelector('#ghost').hidden,
+          lifted: document.querySelector('.lift').dataset.s,
+        })),
+      );
+      await p.mouse('mouseReleased', 'f3');
+      await p.settle();
+      await p.snap('dropped on f3');
+      await p.mouse('mousePressed', 'e7');
+      await p.mouse('mouseMoved', 'e2');
+      await p.mouse('mouseReleased', 'e2');
+      await p.settle();
+      await p.snap('dropped on a wrong square');
+      await p.mouse('mousePressed', 'e7');
+      await p.mouse('mouseReleased', 'e7');
+      await p.settle();
+      await p.snap('clicked to select');
+      await p.mouse('mousePressed', 'e5');
+      await p.mouse('mouseReleased', 'e5');
+      await p.settle();
+      await p.snap('clicked to move');
+    },
+  },
+  'pgn-review': {
+    async run(p, { shot }) {
+      await p.open('#review');
+      await p.snap('review page');
+      for (const [n, t] of Object.entries({
+        empty: '',
+        garbage: 'hello world',
+        'bad move': '1. e4 e5 2. Ke3',
+        'one move': '1. e4',
+        'two games': OPERA + '\n\n' + OPERA,
+        'other start': '[FEN "8/8/8/8/8/8/4K3/7k w - - 0 1"]\n\n1. Kd2 Kg2',
+      })) {
+        await review(p, t);
+        await p.snap('refused: ' + n);
+      }
+      await review(p, OPERA);
+      await p.snap('summary');
+      await shot('review-summary');
+      await p.run(async () => {
+        const r = document.querySelector('#graph').getBoundingClientRect();
+        document.querySelector('#graph').dispatchEvent(
+          new PointerEvent('pointermove', {
+            bubbles: true,
+            clientX: r.x + r.width / 2,
+            clientY: r.y + 20,
+          }),
+        );
+      });
+      await p.snap('graph tooltip');
+      for (let i = 1; i <= 33; i++) {
+        await p.click(i === 1 ? '#vnext' : '#xnext');
+        await p.snap('ply ' + i);
+      }
+      await shot('review-last-move');
+      await p.click('#rvsum');
+      for (
+        let i = 0;
+        i < 12 && (await p.run(() => !document.querySelector('#rvkey').disabled));
+        i++
+      ) {
+        await p.click('#rvkey');
+        await p.snap('key moment ' + (i + 1));
+      }
+      await p.click('#xflip');
+      await p.snap('flipped');
+      await p.click('#moves [data-p="10"]');
+      await p.click('#rvcont');
+      await p.snap('play from move 10');
+      await p.go('review');
+      await p.snap('finished review is still there');
+      await p.click('#rvsum');
+      await p.click('#rvnew');
+      await p.snap('text kept for another review');
+      await p.click('#spd');
+      await p.click('#rvpgn');
+      await p.snap('deep review');
+    },
+  },
+  'openings-lessons': {
+    async run(p, { shot }) {
+      await p.open('#openings');
+      await p.snap('hub');
+      await p.click('[data-op=sicilian]');
+      await p.snap('lesson list');
+      await shot('openings');
+      const ids = await p.run(() =>
+        [...document.querySelectorAll('[data-l]')].map((b) => b.dataset.l),
+      );
+      p.note('lesson ids', ids);
+      for (const id of ids) {
+        await p.go(id);
+        await p.snap(id);
+        const n = await p.run(() => document.querySelectorAll('#moves [data-p]').length);
+        if (id === ids[1])
+          for (let i = 1; i <= n; i++) {
+            await p.click('#vnext');
+            await p.snap(`${id} step ${i}`);
+          }
+        else {
+          await p.click(`#moves [data-p="${n}"]`);
+          await p.snap(id + ' end');
+        }
+      }
+      await p.click('#back');
+      await p.snap('back to list');
+      await p.click('[data-tab=plans]');
+      await p.snap('plans');
+      await p.click('#back');
+      await p.snap('back to hub');
+    },
+  },
+  'openings-practice': {
+    async run(p) {
+      await p.open('#sicilian');
+      const ids = await p.run(() =>
+        [...document.querySelectorAll('[data-l]')].map((b) => b.dataset.l),
+      );
+      for (const id of ids) {
+        await p.go(id);
+        const line = await lessonMoves(p);
+        await p.click('#todrill'.concat('')).catch(() => p.click('[data-tab=drill]'));
+        if (id === ids[1]) await p.snap('practice starts');
+        for (let i = 0; i < line.length; i++) {
+          if (!(await p.run(() => document.querySelector('#board').className))) break;
+          const at = await p.run(() => document.querySelectorAll('#moves [data-p]').length);
+          await p.move(line[at]);
+          if (id === ids[1]) await p.snap('practice ' + at);
+        }
+        await p.snap(id + ' finished');
+      }
+      await p.go(ids[1]);
+      await p.click('[data-tab=drill]');
+      for (let i = 1; i <= 3; i++) {
+        await p.move('a7a6');
+        await p.snap('wrong move ' + i);
+      }
+      await p.click('#restart');
+      await p.click('#hint');
+      await p.snap('hint 1');
+      await p.click('#hint');
+      await p.snap('hint 2');
+      await p.go('sicilian');
+      await p.snap('progress');
+      await p.click('#reset');
+      await p.snap('reset asks');
+      await p.click('#reset');
+      await p.snap('progress reset');
+    },
+  },
+  'openings-quiz': {
+    async run(p) {
+      await p.open('#sicilian');
+      await p.click('[data-tab=quiz]');
+      await p.snap('question 1');
+      await p.click('#qs');
+      await p.snap('answer shown');
+      await p.click('#qn');
+      for (let i = 2; i <= 10; i++) {
+        await p.snap('question ' + i);
+        const legal = await p.run(() => {
+          const c = document.querySelector('#goal').textContent.includes('White')
+            ? 'white'
+            : 'black';
+          return [...document.querySelectorAll('#board button')]
+            .filter((b) => b.ariaLabel.includes(c))
+            .map((b) => b.dataset.s);
+        });
+        const played = await p.run(
+          async (from) => {
+            for (const s of from) {
+              __T.tap(s);
+              const to = document.querySelector('#board .to');
+              if (to) {
+                const u = s + to.dataset.s;
+                __T.tap(to.dataset.s);
+                await __T.settle();
+                return u;
+              }
+            }
+          },
+          i % 2 ? legal : legal.reverse(),
+        );
+        await p.snap(`question ${i} answered ${played}`);
+        await p.click('#qn');
+      }
+      await p.snap('result');
+      await p.click('#again');
+      await p.snap('new quiz');
+      await p.click('#back');
+      await p.snap('best score');
+    },
+  },
+  'openings-random': {
+    async run(p) {
+      await p.open('#sicilian');
+      await p.click('[data-tab=mix]');
+      await p.snap('choose lessons');
+      await p.click('#mnone');
+      await p.snap('none');
+      await p.click('#u-dragon');
+      await p.snap('one group');
+      await p.click('#m-dragon-classical');
+      await p.snap('half a group');
+      await p.click('#mixgo');
+      await p.snap('round 1');
+      await p.click('#hint');
+      await p.snap('hint');
+      await p.move('a7a6');
+      await p.snap('wrong move');
+      await p.click('#setup');
+      await p.click('#mall');
+      await p.click('#mnew');
+      await p.snap('not learned yet');
+      await p.click('#mixgo');
+      await p.click('#setup');
+      await p.reload();
+      await p.go('sicilian');
+      await p.click('[data-tab=mix]');
+      await p.snap('selection kept');
+    },
+  },
+  'openings-explore': {
+    async run(p) {
+      await p.open('#sicilian');
+      await p.click('[data-tab=white]');
+      await p.snap('start');
+      await p.click('[data-w=e4]');
+      await p.snap('course reply');
+      await p.move('g1f3');
+      await p.snap('choices');
+      await p.click('[data-o="0"]');
+      await p.snap('choice taken');
+      await p.click('#wundo');
+      await p.snap('take back');
+      await p.move('h2h4');
+      await p.snap('off course');
+      if (await p.run(() => !!document.querySelector('[data-o]'))) {
+        await p.click('[data-o="0"]');
+        await p.snap('engine choice taken');
+      }
+      await p.move('d2d4');
+      await p.snap('next move');
+      await p.click('#finish');
+      await p.snap('finish card');
+      await p.click('#c-yes');
+      await p.snap('review');
+      await p.click('#vnext');
+      await p.snap('review ply 1');
+      await p.click('#back');
+      await p.snap('back to explore');
+      await p.click('#wnew');
+      await p.snap('new game');
+    },
+  },
+  'saved-data': {
+    options: {
+      saved: {
+        done: ['open-sicilian', 'dragon-yugoslav', 'dragon-classical'],
+        best: 7,
+        mix: ['dragon-yugoslav'],
+        free: ['e4', 'c5', 'Nf3'],
+      },
+    },
+    async run(p) {
+      await p.open();
+      await p.snap('old format: free game became a two-player game');
+      await p.go('sicilian');
+      await p.snap('old progress and best score');
+      await p.click('[data-tab=mix]');
+      await p.snap('old selection');
+      await p.go('play');
+      await p.move('d7d6');
+      await p.snap('saved in the new format');
+      await p.reload();
+      await p.snap('loaded again');
+      await p.click('#pnew');
+      await p.snap('restore is offered');
+      await p.reload();
+      await p.snap('restore after reload (known issue 4)');
+    },
+  },
+  'saved-computer-game': {
+    options: {
+      saved: {
+        done: [],
+        bests: { sicilian: 9 },
+        opt: { vs: true, bot: 4, side: 'b', coach: false, bar: true },
+        play: { m: ['e4', 'c5', 'Nf3'], bot: 4, you: 'b', over: '', on: true },
+      },
+    },
+    async run(p) {
+      await p.open();
+      await p.snap('resumed as Black');
+      await p.move('d7d6');
+      await p.snap('continued');
+    },
+  },
+  'saved-broken': {
+    options: { saved: '{broken' },
+    async run(p) {
+      await p.open();
+      await p.snap('unreadable data');
+    },
+  },
+  'saved-odd-values': {
+    options: { saved: { done: 5, mix: 'x', opt: { bot: 99 }, play: { m: ['e4', 'zz'], bot: 77 } } },
+    async run(p) {
+      await p.open();
+      await p.snap('odd values');
+    },
+  },
+  'save-refused': {
+    async run(p) {
+      await twoPlayers(p);
+      await p.run(() => {
+        Storage.prototype.setItem = () => {
+          throw Error('full');
         };
-        // coarse steps first, then every score where the grade changed
-        for (let cp = -900, last = ''; cp <= 900; cp += 30) if (at(cp) !== last) for (let x = last ? cp - 29 : cp; x <= cp; x++) { const g = at(x); if (g !== last) list.push(x + ' ' + (last = g)); }
-        out.limits[`${e.san} start ${start} ${best ? 'best' : 'other'} slip ${slip}`] = list.join(', ');
+      });
+      await p.move('e2e4');
+      await p.snap('save fails without a message (known issue 3)');
+    },
+  },
+  'engine-fails': {
+    async run(p) {
+      await p.open();
+      await p.run(() => {
+        __T.fail = 'fetch';
+      });
+      await p.click('#pstart');
+      await p.move('e2e4');
+      await p.snap('no engine in a computer game');
+      await p.run(() => {
+        __T.fail = '';
+      });
+      await p.click('#pretry');
+      await p.snap('try again works');
+    },
+  },
+  'engine-fails-elsewhere': {
+    async run(p) {
+      await p.open();
+      await p.run(() => {
+        __T.fail = 'worker';
+      });
+      await review(p, OPERA);
+      await p.snap('review');
+      await p.go('sicilian');
+      await p.click('[data-tab=white]');
+      await p.move('h2h4');
+      await p.snap('explore');
+      await p.run(() => {
+        __T.fail = '';
+      });
+      await p.click('#wretry');
+      await p.snap('explore try again');
+    },
+  },
+  'engine-crashes': {
+    async run(p) {
+      await p.open();
+      await p.click('#pstart');
+      await p.move('e2e4');
+      await p.run(async () => {
+        __T.hold = true;
+        __T.tap('d2');
+        __T.tap('d4');
+        await __T.sleep(20);
+        __T.workers.at(-1).dead = true;
+        __T.workers.at(-1).onerror({ message: 'crash' });
+        __T.busy = 0;
+        __T.hold = false;
+        await __T.settle();
+      });
+      await p.snap('worker crashed while thinking');
+      if (await p.run(() => !!document.querySelector('#pretry'))) {
+        await p.click('#pretry');
+        await p.snap('try again');
       }
-      out.line = E.line(games.opera[8].before, games.opera.slice(8, 14).map((e) => e.uci), 6); return out;
-    }, OPERA));
-  } },
+    },
+  },
+  'review-cancelled': {
+    async run(p) {
+      await p.open();
+      await p.run(() => {
+        __T.hold = true;
+      });
+      await review(p, OPERA);
+      await p.snap('running');
+      await p.click('#rvstop');
+      await p.snap('cancelled');
+    },
+  },
+  'opened-as-file': {
+    options: { file: true, real: true },
+    async run(p) {
+      await p.open();
+      await p.run(() => __T.sleep(200));
+      await p.snap('page opened without a server');
+      await p.run(() => document.querySelector('#pstart').click());
+      await p.run(() => __T.sleep(400));
+      await p.run(() => {
+        __T.errors.length = 0;
+      });
+      await p.snap('engine message');
+    },
+  },
+  layout: {
+    async run(p, { shot }) {
+      for (const [w, h] of [
+        [1440, 800],
+        [1024, 700],
+        [767, 595],
+        [375, 700],
+      ]) {
+        await p.resize(w, h);
+        if (w === 1440) await p.open('#play');
+        else {
+          await p.run(() => localStorage.clear());
+          await p.reload();
+        }
+        const at = (n) => p.run(() => __T.layout()).then((v) => p.note(`${w}x${h} ${n}`, v));
+        await p.click('[data-tab=both]');
+        await p.run(() => __T.sleep(400));
+        await at('setup');
+        await shot(`setup-${w}`);
+        await p.click('#pstart');
+        await p.move(MATE);
+        await p.run(() => __T.sleep(400));
+        await at('card');
+        await shot(`card-${w}`);
+        await p.click('#c-no');
+        await at('game');
+        await shot(`game-${w}`);
+        await p.go('sicilian');
+        await at('lessons');
+        await p.go('dragon-yugoslav');
+        await at('lesson');
+        await p.go('review');
+        await at('review page');
+        await p.go('play');
+      }
+    },
+  },
+  logic: {
+    async run(p) {
+      await p.open();
+      p.note(
+        'logic',
+        await p.run((opera) => {
+          // The names below are the only place that needs changing when the modules move
+          const E =
+              typeof Engine === 'undefined' ? { ...ChessApp.engine, ...ChessApp.explain } : Engine,
+            R = typeof Review === 'undefined' ? ChessApp.review : Review,
+            units = typeof COURSE === 'undefined' ? ChessApp.course : COURSE;
+          const out = {
+            explain: {},
+            openings: {},
+            score: [0, 29, 30, -150, 99997, -99999, 100000, -100000].map(E.score),
+            win: [-500, -100, 0, 100, 900].map(R.win),
+          };
+          const games = { opera: R.readPgn(opera).path };
+          for (const u of units)
+            for (const l of u.lines)
+              games[l.id] = R.build(
+                l.pgn
+                  .replace(/\{[^}]*\}/g, ' ')
+                  .trim()
+                  .split(/\s+/),
+              );
+          for (const [id, path] of Object.entries(games)) {
+            out.explain[id] = path.map(
+              (e, i) => `${e.san}: ${E.explain(e.before, e.uci, path[i - 1]?.move).why.join(', ')}`,
+            );
+            out.openings[id] = R.opening(path);
+            // made-up evaluations, the same every time, to test grades and accuracy without an engine
+            const ev = path.concat(null).map((_, i) => {
+              const end = i === path.length && R.terminal(path[i - 1].fen);
+              if (end) return end;
+              const fen = path[i]?.before || path[i - 1].fen,
+                legal = new Chess(fen).moves({ verbose: true }),
+                h = __T.hash(fen),
+                s = i % 2 ? -1 : 1,
+                x = legal[h % legal.length],
+                y = legal[(h + 1) % legal.length],
+                pick = path[i] && h % 3 ? path[i].uci : x.from + x.to,
+                cp = (h % 700) - 350;
+              return [
+                { uci: pick, cp, pv: [pick] },
+                { uci: y.from + y.to, cp: cp - s * (h % 260), pv: [y.from + y.to] },
+              ];
+            });
+            const r = R.rate(path, ev);
+            (out.review ??= {})[id] = {
+              grades: r.moves.map((m) => `${m.c} ${m.loss.toFixed(4)} ${m.acc.toFixed(4)}`),
+              accuracy: r.acc,
+              fen: path.at(-1).fen,
+            };
+          }
+          // every score at which the grade changes, for a best move and for other moves, for White and Black
+          out.limits = {};
+          for (const i of [2, 9, 18])
+            for (const start of [-300, 0, 250])
+              for (const best of [true, false])
+                for (const slip of [0, 15]) {
+                  const e = games.opera[i],
+                    legal = new Chess(e.before).moves({ verbose: true }),
+                    other = legal.find((m) => m.from + m.to !== e.uci),
+                    o = other ? other.from + other.to : 'a1a1',
+                    list = [];
+                  const at = (cp) => {
+                    const A = best
+                      ? [
+                          { uci: e.uci, cp: start, pv: [] },
+                          { uci: o, cp, pv: [] },
+                        ]
+                      : [
+                          { uci: o, cp: start, pv: [] },
+                          { uci: e.uci, cp, pv: [] },
+                        ];
+                    return R.grade(
+                      e,
+                      A,
+                      [{ cp: best ? start : cp, uci: '', pv: [] }],
+                      games.opera[i - 1],
+                      { loss: slip, before: 60 },
+                      false,
+                    ).c;
+                  };
+                  // coarse steps first, then every score where the grade changed
+                  for (let cp = -900, last = ''; cp <= 900; cp += 30)
+                    if (at(cp) !== last)
+                      for (let x = last ? cp - 29 : cp; x <= cp; x++) {
+                        const g = at(x);
+                        if (g !== last) list.push(x + ' ' + (last = g));
+                      }
+                  out.limits[`${e.san} start ${start} ${best ? 'best' : 'other'} slip ${slip}`] =
+                    list.join(', ');
+                }
+          // the same for limits that depend on how good the position already was
+          for (const i of [2, 30])
+            for (const gap of [10, 150]) {
+              const e = games.opera[i],
+                list = [];
+              const at = (cp) =>
+                R.grade(
+                  e,
+                  [
+                    { uci: e.uci, cp: cp + gap, pv: [] },
+                    { uci: 'a1a1', cp, pv: [] },
+                  ],
+                  [{ cp: cp + gap, uci: '', pv: [] }],
+                  games.opera[i - 1],
+                  undefined,
+                  false,
+                ).c;
+              for (let cp = -900, last = ''; cp <= 900; cp += 30)
+                if (at(cp) !== last)
+                  for (let x = last ? cp - 29 : cp; x <= cp; x++) {
+                    const g = at(x);
+                    if (g !== last) list.push(x + ' ' + (last = g));
+                  }
+              out.limits[`${e.san} second choice ${gap} behind`] = list.join(', ');
+            }
+          out.line = E.line(
+            games.opera[8].before,
+            games.opera.slice(8, 14).map((e) => e.uci),
+            6,
+          );
+          return out;
+        }, OPERA),
+      );
+    },
+  },
 };

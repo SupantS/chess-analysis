@@ -1750,7 +1750,11 @@
      "Nxb5 start 250 best slip 0": "-900 great, 128 best",
      "Nxb5 start 250 best slip 15": "-900 great, 128 best",
      "Nxb5 start 250 other slip 0": "-900 blunder, 17 mistake, 128 inaccuracy, 187 good, 224 excellent",
-     "Nxb5 start 250 other slip 15": "-900 blunder, -168 miss, 128 inaccuracy, 187 good, 224 excellent"
+     "Nxb5 start 250 other slip 15": "-900 blunder, -168 miss, 128 inaccuracy, 187 good, 224 excellent",
+     "Nf3 second choice 10 behind": "-900 best",
+     "Nf3 second choice 150 behind": "-900 best, -260 great, 231 best",
+     "Qb8+ second choice 10 behind": "-900 best, -64 brilliant, 597 best",
+     "Qb8+ second choice 150 behind": "-900 best, -260 great, -204 brilliant, 597 best"
     },
     "line": "5.Qxf3 dxe5 6.Bc4 Nf6 7.Qb3 Qe7"
    }

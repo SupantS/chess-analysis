@@ -3,101 +3,167 @@
 (() => {
   const realTimeout = window.setTimeout.bind(window);
   const sleep = (ms) => new Promise((done) => realTimeout(done, ms));
-  const T = (window.__T = { log: [], errors: [], pending: 0, busy: 0, loading: false, fail: '', hold: false, workers: [] });
+  const T = (window.__T = {
+    log: [],
+    errors: [],
+    pending: 0,
+    busy: 0,
+    loading: false,
+    fail: '',
+    hold: false,
+    workers: [],
+  });
   addEventListener('error', (e) => T.errors.push(e.message));
-  addEventListener('unhandledrejection', (e) => T.errors.push('rejection: ' + (e.reason?.message || e.reason)));
+  addEventListener('unhandledrejection', (e) =>
+    T.errors.push('rejection: ' + (e.reason?.message || e.reason)),
+  );
   const realError = console.error.bind(console);
-  console.error = (...a) => { T.errors.push('console: ' + a.map((x) => x?.message || x).join(' ')); realError(...a); };
+  console.error = (...a) => {
+    T.errors.push('console: ' + a.map((x) => x?.message || x).join(' '));
+    realError(...a);
+  };
   T.sleep = sleep;
-  const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
+  const hash = (s) => {
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+    return h >>> 0;
+  };
   T.hash = hash;
   T.seed = () => {};
   const tracked = new Set();
   if (!window.__REAL_ENGINE) fakeEngine();
 
   function fakeEngine() {
-  // ---- fixed randomness and fast timers (long timers keep their length) ----
-  let seed = 1;
-  T.seed = (n) => (seed = n);
-  Math.random = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };
-  window.setTimeout = (fn, ms = 0, ...args) => {
-    if (ms >= 3000) return realTimeout(fn, ms, ...args);
-    const id = realTimeout(() => { tracked.delete(id); fn(...args); }, ms / 50);
-    tracked.add(id);
-    return id;
-  };
-  const realClear = window.clearTimeout.bind(window);
-  window.clearTimeout = (id) => { tracked.delete(id); realClear(id); };
+    // ---- fixed randomness and fast timers (long timers keep their length) ----
+    let seed = 1;
+    T.seed = (n) => (seed = n);
+    Math.random = () => {
+      seed = (seed * 48271) % 2147483647;
+      return seed / 2147483647;
+    };
+    window.setTimeout = (fn, ms = 0, ...args) => {
+      if (ms >= 3000) return realTimeout(fn, ms, ...args);
+      const id = realTimeout(() => {
+        tracked.delete(id);
+        fn(...args);
+      }, ms / 50);
+      tracked.add(id);
+      return id;
+    };
+    const realClear = window.clearTimeout.bind(window);
+    window.clearTimeout = (id) => {
+      tracked.delete(id);
+      realClear(id);
+    };
 
-  // ---- fake Stockfish ----
-  const VALUE = { p: 100, n: 300, b: 310, r: 500, q: 900, k: 0 };
-  const cache = new Map();
-  // Score of every legal move for the side to move: material, the best capture in reply, and a small constant offset
-  function rank(fen) {
-    if (cache.has(fen)) return cache.get(fen);
-    const g = new Chess(fen), us = g.turn();
-    let base = 0;
-    for (const c of fen.split(' ')[0]) { const v = VALUE[c.toLowerCase()]; if (v) base += (c < 'a' ? 'w' : 'b') === us ? v : -v; }
-    const out = g.moves({ verbose: true }).map((m) => {
-      g.move(m);
-      let cp = base + (m.captured ? VALUE[m.captured] : 0) + (m.promotion ? VALUE[m.promotion] - 100 : 0), reply = null, take = 0;
-      const mate = g.in_checkmate();
-      for (const x of g.moves({ verbose: true })) {
-        reply ??= x;
-        if (!x.captured) continue;
-        const back = new Chess(g.fen()); back.move(x);
-        const net = VALUE[x.captured] - (back.moves({ verbose: true }).some((y) => y.to === x.to) ? VALUE[x.piece] : 0);
-        if (net > take) { take = net; reply = x; }
+    // ---- fake Stockfish ----
+    const VALUE = { p: 100, n: 300, b: 310, r: 500, q: 900, k: 0 };
+    const cache = new Map();
+    // Score of every legal move for the side to move: material, the best capture in reply, and a small constant offset
+    function rank(fen) {
+      if (cache.has(fen)) return cache.get(fen);
+      const g = new Chess(fen),
+        us = g.turn();
+      let base = 0;
+      for (const c of fen.split(' ')[0]) {
+        const v = VALUE[c.toLowerCase()];
+        if (v) base += (c < 'a' ? 'w' : 'b') === us ? v : -v;
       }
-      cp += -take + (hash(g.fen()) % 41) - 20;
-      g.undo();
-      const uci = (x) => x.from + x.to + (x.promotion || '');
-      return { uci: uci(m), pv: [uci(m), ...(reply ? [uci(reply)] : [])].join(' '), cp, mate };
-    }).sort((a, b) => b.mate - a.mate || b.cp - a.cp || (a.uci < b.uci ? -1 : 1));
-    cache.set(fen, out);
-    return out;
-  }
-  window.Worker = class {
-    constructor(url) {
-      T.log.push('worker ' + String(url).replace(/#.*/, '#blob'));
-      if (T.fail === 'worker') T.loading = false;
-      if (T.fail === 'worker') throw Error('blocked for the test');
-      this.opt = {};
-      T.workers.push(this);
+      const out = g
+        .moves({ verbose: true })
+        .map((m) => {
+          g.move(m);
+          let cp =
+              base +
+              (m.captured ? VALUE[m.captured] : 0) +
+              (m.promotion ? VALUE[m.promotion] - 100 : 0),
+            reply = null,
+            take = 0;
+          const mate = g.in_checkmate();
+          for (const x of g.moves({ verbose: true })) {
+            reply ??= x;
+            if (!x.captured) continue;
+            const back = new Chess(g.fen());
+            back.move(x);
+            const net =
+              VALUE[x.captured] -
+              (back.moves({ verbose: true }).some((y) => y.to === x.to) ? VALUE[x.piece] : 0);
+            if (net > take) {
+              take = net;
+              reply = x;
+            }
+          }
+          cp += -take + (hash(g.fen()) % 41) - 20;
+          g.undo();
+          const uci = (x) => x.from + x.to + (x.promotion || '');
+          return { uci: uci(m), pv: [uci(m), ...(reply ? [uci(reply)] : [])].join(' '), cp, mate };
+        })
+        .sort((a, b) => b.mate - a.mate || b.cp - a.cp || (a.uci < b.uci ? -1 : 1));
+      cache.set(fen, out);
+      return out;
     }
-    terminate() {}
-    send(data) { this.onmessage?.({ data }); }
-    postMessage(text) {
-      T.log.push(text);
-      if (text === 'uci') realTimeout(() => this.send('uciok'), 0);
-      else if (text === 'isready') realTimeout(() => { T.loading = false; this.send('readyok'); }, 0);
-      else if (text.startsWith('setoption')) { const m = /name (\S+) value (.*)/.exec(text); if (m) this.opt[m[1]] = m[2]; }
-      else if (text.startsWith('position fen ')) this.fen = text.slice(13);
-      else if (text === 'stop') { if (this.answer) { const a = this.answer; this.answer = null; realTimeout(a, 0); } }
-      else if (text.startsWith('go')) {
-        T.busy++;
-        const all = rank(this.fen), top = all.slice(0, +this.opt.MultiPV || 1);
-        const finish = () => {
-          T.busy--;
-          const line = (d, i, x) => `info depth ${d} seldepth ${d} multipv ${i + 1} score ${x.mate ? 'mate 1' : 'cp ' + x.cp} nodes 1 nps 1 time 1 pv ${x.pv}`;
-          top.forEach((x, i) => this.send(line(7, i, { ...x, cp: x.cp + 15 })));
-          top.forEach((x, i) => this.send(line(8, i, x)));
-          if (top[0]) this.send(`info depth 9 seldepth 9 multipv 1 score cp 999 lowerbound nodes 1 nps 1 time 1 pv ${top[0].pv}`);
-          this.send('bestmove ' + ((this.opt.UCI_LimitStrength === 'true' && all[1]) || all[0])?.uci);
-        };
-        if (T.hold) this.answer = finish; else realTimeout(finish, 0);
+    window.Worker = class {
+      constructor(url) {
+        T.log.push('worker ' + String(url).replace(/#.*/, '#blob'));
+        if (T.fail === 'worker') T.loading = false;
+        if (T.fail === 'worker') throw Error('blocked for the test');
+        this.opt = {};
+        T.workers.push(this);
       }
-    }
-  };
-  const realFetch = window.fetch.bind(window);
-  window.fetch = async (url, ...rest) => {
-    if (!String(url).endsWith('stockfish.wasm')) return realFetch(url, ...rest);
-    T.log.push('fetch ' + url);
-    if (T.fail === 'fetch') throw Error('no network for the test');
-    T.loading = true;
-    return new Response(new Blob([new Uint8Array(7295411)]));
-  };
-
+      terminate() {}
+      send(data) {
+        this.onmessage?.({ data });
+      }
+      postMessage(text) {
+        if (this.dead) return; // a crashed worker never answers
+        T.log.push(text);
+        if (text === 'uci') realTimeout(() => this.send('uciok'), 0);
+        else if (text === 'isready')
+          realTimeout(() => {
+            T.loading = false;
+            this.send('readyok');
+          }, 0);
+        else if (text.startsWith('setoption')) {
+          const m = /name (\S+) value (.*)/.exec(text);
+          if (m) this.opt[m[1]] = m[2];
+        } else if (text.startsWith('position fen ')) this.fen = text.slice(13);
+        else if (text === 'stop') {
+          if (this.answer) {
+            const a = this.answer;
+            this.answer = null;
+            realTimeout(a, 0);
+          }
+        } else if (text.startsWith('go')) {
+          T.busy++;
+          const all = rank(this.fen),
+            top = all.slice(0, +this.opt.MultiPV || 1);
+          const finish = () => {
+            T.busy--;
+            const line = (d, i, x) =>
+              `info depth ${d} seldepth ${d} multipv ${i + 1} score ${x.mate ? 'mate 1' : 'cp ' + x.cp} nodes 1 nps 1 time 1 pv ${x.pv}`;
+            top.forEach((x, i) => this.send(line(7, i, { ...x, cp: x.cp + 15 })));
+            top.forEach((x, i) => this.send(line(8, i, x)));
+            if (top[0])
+              this.send(
+                `info depth 9 seldepth 9 multipv 1 score cp 999 lowerbound nodes 1 nps 1 time 1 pv ${top[0].pv}`,
+              );
+            this.send(
+              'bestmove ' + ((this.opt.UCI_LimitStrength === 'true' && all[1]) || all[0])?.uci,
+            );
+          };
+          if (T.hold) this.answer = finish;
+          else realTimeout(finish, 0);
+        }
+      }
+    };
+    const realFetch = window.fetch.bind(window);
+    window.fetch = async (url, ...rest) => {
+      if (!String(url).endsWith('stockfish.wasm')) return realFetch(url, ...rest);
+      T.log.push('fetch ' + url);
+      if (T.fail === 'fetch') throw Error('no network for the test');
+      T.loading = true;
+      return new Response(new Blob([new Uint8Array(7295411)]));
+    };
   }
 
   // ---- helpers ----
@@ -118,29 +184,93 @@
     e.click();
     await T.settle();
   };
-  T.tap = (s) => $(`#board [data-s=${s}]`).dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 }));
-  T.move = async (uci) => { T.seed(7); T.tap(uci.slice(0, 2)); T.tap(uci.slice(2, 4)); await T.settle(); };
-  T.moves = async (list) => { for (const m of list.split(' ')) await T.move(m); };
-  T.go = async (h) => { T.seed(7); if (location.hash === '#' + h) return; location.hash = h; await sleep(5); await T.settle(); };
-  T.key = async (key) => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); await T.settle(); };
-  T.toUci = (sans) => { const g = new Chess(); return sans.map((s) => { const m = g.move(s); return m.from + m.to; }); };
-  T.type = (s, text) => { $(s).value = text; $(s).dispatchEvent(new Event('input', { bubbles: true })); };
-  const clean = (html) => html.replace(/<svg class="(p|ic|mini)"[\s\S]*?<\/svg>/g, (x, c) => `<svg ${c} ${hash(x).toString(36)}>`);
+  T.tap = (s) =>
+    $(`#board [data-s=${s}]`).dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 }));
+  T.move = async (uci) => {
+    T.seed(7);
+    T.tap(uci.slice(0, 2));
+    T.tap(uci.slice(2, 4));
+    await T.settle();
+  };
+  T.moves = async (list) => {
+    for (const m of list.split(' ')) await T.move(m);
+  };
+  T.go = async (h) => {
+    T.seed(7);
+    if (location.hash === '#' + h) return;
+    location.hash = h;
+    await sleep(5);
+    await T.settle();
+  };
+  T.key = async (key) => {
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
+    );
+    await T.settle();
+  };
+  T.toUci = (sans) => {
+    const g = new Chess();
+    return sans.map((s) => {
+      const m = g.move(s);
+      return m.from + m.to;
+    });
+  };
+  T.type = (s, text) => {
+    $(s).value = text;
+    $(s).dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  const clean = (html) =>
+    html.replace(
+      /<svg class="(p|ic|mini)"[\s\S]*?<\/svg>/g,
+      (x, c) => `<svg ${c} ${hash(x).toString(36)}>`,
+    );
   // The position on the board, read from the screen
   const boardFen = () => {
     const at = {};
-    for (const b of document.querySelectorAll('#board [data-s]')) { const m = /(white|black) (\w+)/.exec(b.getAttribute('aria-label')); if (m) { const c = m[2] === 'knight' ? 'n' : m[2][0]; at[b.dataset.s] = m[1] === 'white' ? c.toUpperCase() : c; } }
-    return [8, 7, 6, 5, 4, 3, 2, 1].map((r) => [...'abcdefgh'].map((f) => at[f + r] || '1').join('').replace(/1+/g, (x) => x.length)).join('/');
+    for (const b of document.querySelectorAll('#board [data-s]')) {
+      const m = /(white|black) (\w+)/.exec(b.getAttribute('aria-label'));
+      if (m) {
+        const c = m[2] === 'knight' ? 'n' : m[2][0];
+        at[b.dataset.s] = m[1] === 'white' ? c.toUpperCase() : c;
+      }
+    }
+    return [8, 7, 6, 5, 4, 3, 2, 1]
+      .map((r) =>
+        [...'abcdefgh']
+          .map((f) => at[f + r] || '1')
+          .join('')
+          .replace(/1+/g, (x) => x.length),
+      )
+      .join('/');
   };
   T.snap = () => {
-    const o = { hash: location.hash, mode: document.body.dataset.mode, fen: boardFen(), focus: document.activeElement?.id || document.activeElement?.dataset?.s || '' };
+    const o = {
+      hash: location.hash,
+      mode: document.body.dataset.mode,
+      fen: boardFen(),
+      focus: document.activeElement?.id || document.activeElement?.dataset?.s || '',
+    };
     o.current = [...document.querySelectorAll('.side [aria-current]')].map((e) => e.id).join();
     o.back = $('#back').hidden ? '' : $('#back').dataset.to;
     o.boardClass = $('#board').className;
-    for (const id of ['name', 'goal', 'tabs', 'say', 'extra', 'moves', 'nav', 'p-top', 'p-bot', 'board']) o[id] = clean($('#' + id).innerHTML);
+    for (const id of [
+      'name',
+      'goal',
+      'tabs',
+      'say',
+      'extra',
+      'moves',
+      'nav',
+      'p-top',
+      'p-bot',
+      'board',
+    ])
+      o[id] = clean($('#' + id).innerHTML);
     o.ev = $('#ev').outerHTML;
     o.card = $('#card').hidden ? '' : clean($('#card').innerHTML);
-    o.checks = [...document.querySelectorAll('#panel input')].map((e) => e.id + (e.indeterminate ? '~' : e.checked ? '+' : '-')).join(' ');
+    o.checks = [...document.querySelectorAll('#panel input')]
+      .map((e) => e.id + (e.indeterminate ? '~' : e.checked ? '+' : '-'))
+      .join(' ');
     o.text = $('#pgn')?.value;
     o.saved = localStorage.getItem('sicilian');
     return o;
@@ -148,7 +278,25 @@
   // Where the main parts sit on the screen
   T.layout = () => {
     const o = { sideways: document.documentElement.scrollWidth - innerWidth };
-    for (const s of ['.side', '#board', '#ev', '#p-top', '#p-bot', '#panel', '.top', '#tabs', '#body', '#say', '#extra', '#moves', '#nav', '#card']) { const r = $(s).getBoundingClientRect(); o[s] = [r.x, r.y, r.width, r.height].map((n) => Math.round(n * 10) / 10).join(' '); }
+    for (const s of [
+      '.side',
+      '#board',
+      '#ev',
+      '#p-top',
+      '#p-bot',
+      '#panel',
+      '.top',
+      '#tabs',
+      '#body',
+      '#say',
+      '#extra',
+      '#moves',
+      '#nav',
+      '#card',
+    ]) {
+      const r = $(s).getBoundingClientRect();
+      o[s] = [r.x, r.y, r.width, r.height].map((n) => Math.round(n * 10) / 10).join(' ');
+    }
     return o;
   };
 })();
