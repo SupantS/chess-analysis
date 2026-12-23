@@ -12,7 +12,8 @@ const TYPES = {
 };
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
-// control.download: 'drop' cuts the connection in the middle of the engine, 'stall' just stops sending
+// control.download: 'pause' sends only half of the engine and keeps the connection open.
+// control.disconnect() then cuts it. control.downloads counts how often the engine was asked for.
 function serve(root, control = {}) {
   const server = http.createServer((req, res) => {
     const file = path.join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname));
@@ -26,7 +27,8 @@ function serve(root, control = {}) {
     if (file.endsWith('.wasm')) control.downloads = (control.downloads || 0) + 1;
     if (control.download && file.endsWith('.wasm')) {
       const half = fs.readFileSync(file).subarray(0, fs.statSync(file).size / 2);
-      res.write(half, () => control.download === 'drop' && setTimeout(() => res.destroy(), 200));
+      res.write(half);
+      control.disconnect = () => res.destroy();
       return;
     }
     fs.createReadStream(file).pipe(res);

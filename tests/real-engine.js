@@ -3,6 +3,7 @@ const path = require('path');
 const { serve, launch, wait } = require('./browser.js');
 const i = process.argv.indexOf('--root'),
   root = i < 0 ? path.join(__dirname, '..') : path.resolve(process.argv[i + 1]);
+const TEST_LIMIT = 100000; // no test may hang, even if the page stops answering
 const GAME =
   '1. e4 e5 2. Nf3 d6 3. d4 Bg4 4. dxe5 Bxf3 5. Qxf3 dxe5 6. Bc4 Nf6 7. Qb3 Qe7 8. Nc3 c6 9. Bg5 b5 10. Nxb5 cxb5 11. Bxb5+ Nbd7 12. O-O-O Rd8 13. Rxd7 Rxd7 14. Rd1 Qe6 15. Bxd7+ Nxd7 16. Qb8+ Nxb8 17. Rd8# 1-0';
 
@@ -139,9 +140,21 @@ async function loadingText(page) {
 const brokenDownload = (kind) =>
   async function (page, control) {
     const out = [];
-    control.download = kind;
+    const made = () => page.run(() => __T.workers.length);
+    control.download = 'pause';
     await page.press('#pstart');
     await page.play('e2', 'e4');
+    // Half of the engine has arrived and the first move is on the board: only now the connection fails.
+    // A move after the failure would rightly start another download.
+    await page.until(
+      'the first move during the download',
+      () =>
+        document.querySelector('#moves [data-p="1"]')?.textContent === 'e4' &&
+        document.querySelector('#say').innerText.includes('Loading Stockfish 50%'),
+    );
+    if (control.downloads !== 1 || (await made()) !== 0)
+      throw Error(`${control.downloads} downloads, ${await made()} workers during the download`);
+    if (kind === 'drop') control.disconnect();
     out.push(
       `Download (${kind}): message shown after ` +
         (await page.until(
@@ -154,7 +167,6 @@ const brokenDownload = (kind) =>
     out.push(
       '  ' + (await page.run(() => document.querySelector('#say').innerText.replace(/\n/g, ' '))),
     );
-    const made = () => page.run(() => __T.workers.length);
     if (control.downloads !== 1 || (await made()) !== 0)
       throw Error(`${control.downloads} downloads, ${await made()} workers before Try again`);
     control.download = '';
@@ -187,7 +199,10 @@ const brokenDownload = (kind) =>
       servers.push(server);
       const page = await openPage(browser, `http://127.0.0.1:${server.address().port}/index.html`);
       try {
-        console.log((await test(page, control)).join('\n'));
+        const tooLong = new Promise((_, reject) => {
+          setTimeout(() => reject(Error(`took longer than ${TEST_LIMIT / 1000} s`)), TEST_LIMIT);
+        });
+        console.log((await Promise.race([test(page, control), tooLong])).join('\n'));
         const errors = await page.run(() => __T.errors);
         console.log(`${name}: ${errors.length} logged errors ${errors.join('; ')}\n`);
         if (errors.length > expectedErrors) failed = true;
