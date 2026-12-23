@@ -41,7 +41,7 @@ POSSIBILITY OF SUCH DAMAGE.
 ## Stockfish.js 18.0.8 (lite, single-threaded)
 
 - **Files:** `engine/stockfish.js`, `engine/stockfish.wasm`
-- **Copyright:** Stockfish.js (c) 2026, Chess.com, LLC. Based on Stockfish (c) T. Romstad, M. Costalba, J. Kiiski, G. Linscott and other contributors. Neural networks by Linmiao Xu (linrock).
+- **Copyright:** Stockfish.js (c) 2026, Chess.com, LLC. Based on Stockfish (c) T. Romstad, M. Costalba, J. Kiiski, G. Linscott and other contributors. Neural networks by Linmiao Xu (linrock); the Stockfish project states that networks are [uploaded by their authors under CC0](https://github.com/official-stockfish/networks#readme).
 - **License:** GNU General Public License, version 3. The full text is in [`engine/COPYING.txt`](engine/COPYING.txt).
 - **Source code of this version:** <https://github.com/nmrugg/stockfish.js/tree/v18.0.8> (commit `93c994592dcf3b4b21052ab925e9b534df9c0918`), which includes the build script and instructions
 - **Original engine:** <https://github.com/official-stockfish/Stockfish>, with its [list of authors](https://github.com/nmrugg/stockfish.js/blob/v18.0.8/AUTHORS)
