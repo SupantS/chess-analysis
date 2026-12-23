@@ -340,6 +340,32 @@ const tests = {
       assert(!/=\s*ChessApp\s*;|localStorage|new Worker|postMessage|location\b/.test(code), file);
     }
   },
+  'every file only needs files that are loaded before it, so no two depend on each other'() {
+    const scripts = [...read('index.html').matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
+    const local = fs.readdirSync(path.join(root, 'js')).map((name) => 'js/' + name);
+    assert.deepEqual(
+      scripts.filter((file) => file.startsWith('js/')).sort(),
+      local.sort(),
+      'all files are loaded',
+    );
+    assert.equal(scripts.at(-1), 'app.js');
+    const loaded = new Set();
+    for (const file of scripts.filter((name) => name.startsWith('js/') || name === 'app.js')) {
+      const code = read(file).replace(/\/\/.*/g, '');
+      const own = /ChessApp\.(modes\.\w+|\w+) = /.exec(code)?.[1];
+      const used = [...code.matchAll(/ChessApp\.(modes\.\w+|\w+)/g)].map((m) => m[1]);
+      for (const [, names] of code.matchAll(/const \{([^}]*)\} = ChessApp;/g))
+        used.push(
+          ...names
+            .split(',')
+            .map((name) => name.trim())
+            .filter(Boolean),
+        );
+      for (const name of new Set(used))
+        assert(name === own || name === 'modes' || loaded.has(name), `${file} needs ${name}`);
+      if (own) loaded.add(own);
+    }
+  },
   'modes stay apart'() {
     // parts of the state that belong to another mode
     const foreign = {
