@@ -94,44 +94,50 @@ ChessApp.modes.play = (app) => {
   }
 
   // Grades one move of a game for the coach
-  async function coach(g, i) {
-    const e = g.path[i];
-    if (!e || e.grade || e.isGrading) return;
-    state.setGrading(e, true);
+  async function coach(game, index) {
+    const record = game.path[index];
+    if (!record || record.grade || record.isGrading) return;
+    state.setGrading(record, true);
     try {
-      const r = await analysis.analyseMove(e);
-      if (!r) {
-        state.setGrading(e, false);
+      const analyses = await analysis.analyseMove(record);
+      if (!analyses) {
+        state.setGrading(record, false);
         return;
       }
-      const previous = g.path[i - 1];
-      const inBook = openingBook.isBookUpTo(g.path, i);
-      state.setGrade(g, e, r, review.gradeMove(e, r[0], r[1], previous, previous?.grade, inBook));
-      if (isShown(g)) app.refresh();
-    } catch (x) {
-      console.error(x);
-      state.setGameError(g, app.engineProblem(x));
-      if (isShown(g)) app.refresh();
+      const previous = game.path[index - 1];
+      const inBook = openingBook.isBookUpTo(game.path, index);
+      state.setGrade(
+        game,
+        record,
+        analyses,
+        review.gradeMove(record, analyses[0], analyses[1], previous, previous?.grade, inBook),
+      );
+      if (isShown(game)) app.refresh();
+    } catch (error) {
+      console.error(error);
+      state.setGameError(game, app.engineProblem(error));
+      if (isShown(game)) app.refresh();
     }
   }
 
   // Fills the evaluation bar once the result is there
   function evaluateShownPosition() {
-    const g = state.play,
+    const game = state.play,
       fen = position();
     if (analysis.knownResult(fen)) return;
     const isWaiting = analysis.isPending(fen); // someone else asked for it and handles errors
-    if (!isWaiting && g.fail) return;
+    if (!isWaiting && game.fail) return;
     analysis
       .analysePosition(fen)
-      .then((r) => {
-        if (r && isShown(g) && position() === fen) boardView.showEvaluation(r[0], state.play.flip);
+      .then((lines) => {
+        if (lines && isShown(game) && position() === fen)
+          boardView.showEvaluation(lines[0], state.play.flip);
       })
-      .catch((e) => {
+      .catch((error) => {
         if (isWaiting) return;
-        console.error(e);
-        if (state.play !== g || g.fail) return;
-        state.setGameError(g, app.engineProblem(e));
+        console.error(error);
+        if (state.play !== game || game.fail) return;
+        state.setGameError(game, app.engineProblem(error));
         if (state.mode === 'play') app.refresh();
       });
   }
@@ -170,14 +176,14 @@ ChessApp.modes.play = (app) => {
       showContent(
         '<div class="stack">' +
           (state.options.vs
-            ? `<div class="bots">${BOTS.map((b, i) => `<button data-bot="${i}" aria-pressed="${i === state.options.bot}"><span class="ava">${pieceSvg({ type: b.piece, color: 'b' })}</span><b>${b.name}</b>${b.level}</button>`).join('')}</div><div class="seg" role="group" aria-label="Your color">${[
+            ? `<div class="bots">${BOTS.map((opponentInfo, index) => `<button data-bot="${index}" aria-pressed="${index === state.options.bot}"><span class="ava">${pieceSvg({ type: opponentInfo.piece, color: 'b' })}</span><b>${opponentInfo.name}</b>${opponentInfo.level}</button>`).join('')}</div><div class="seg" role="group" aria-label="Your color">${[
                 ['w', 'White'],
                 ['r', 'Random'],
                 ['b', 'Black'],
               ]
                 .map(
-                  ([k, n]) =>
-                    `<button data-side="${k}" aria-pressed="${state.options.side === k}">${n}</button>`,
+                  ([side, name]) =>
+                    `<button data-side="${side}" aria-pressed="${state.options.side === side}">${name}</button>`,
                 )
                 .join('')}</div>`
             : '') +
@@ -191,36 +197,43 @@ ChessApp.modes.play = (app) => {
       );
       return;
     }
-    const n = state.play.path.length,
+    const moveCount = state.play.path.length,
       end = findEnding(state.play),
       bot = state.play.bot !== null ? BOTS[state.play.bot] : null,
-      i = state.play.at - 1,
+      index = state.play.at - 1,
       name = openingBook.findName(state.play.path.slice(0, state.play.at)),
-      G = new Chess(position()),
-      turn = G.turn();
+      board = new Chess(position()),
+      turn = board.turn();
     showHeader(
       bot ? 'You vs ' + bot.name : 'Two players',
       name || (bot ? bot.level : 'Step back at any time to try another line.'),
     );
     const showEnd = end && state.isAtEnd();
-    let foe = '';
+    let reply = '';
     if (app.loadingText()) showMessage(app.loadingText(), 'You can keep playing while it loads.');
     else if (state.play.fail)
       showMessage('Stockfish is not available', state.play.fail, { bad: true });
     else if (state.options.coach) {
-      const tell = (j, spoil) => {
-        const e = state.play.path[j];
-        if (e.grade)
+      const tell = (moveIndex, spoil) => {
+        const record = state.play.path[moveIndex];
+        if (record.grade)
           showMessage(
-            e.san + ' is ' + GRADES[e.grade.name][2],
-            app.describeMove(state.play.path, j, e.grade, e.analyses[0], e.analyses[1], spoil),
+            record.san + ' is ' + GRADES[record.grade.name][2],
+            app.describeMove(
+              state.play.path,
+              moveIndex,
+              record.grade,
+              record.analyses[0],
+              record.analyses[1],
+              spoil,
+            ),
             {
-              grade: e.grade.name,
-              score: e.analyses[1][0],
-              bad: app.isBad(e.grade.name),
+              grade: record.grade.name,
+              score: record.analyses[1][0],
+              bad: app.isBad(record.grade.name),
             },
           );
-        else showMessage(moveNumber(j) + e.san, 'Looking at this move');
+        else showMessage(moveNumber(moveIndex) + record.san, 'Looking at this move');
       };
       if (!last)
         showMessage(
@@ -230,14 +243,14 @@ ChessApp.modes.play = (app) => {
             : 'Play a move and I will tell you what I think of it.',
         );
       // in a computer game keep talking about your move, and add the reply underneath
-      else if (bot && last.color !== state.play.you && i > 0) {
-        tell(i - 1, true);
-        const e = last;
-        foe = `<div class="foe">${e.grade ? gradeBadge(e.grade.name) : ''}<div><b>${bot.name} played ${moveNumber(i)}${e.san}</b><br>${e.grade ? escapeHtml(app.describeMove(state.play.path, i, e.grade, e.analyses[0], e.analyses[1], showEnd)).replace(/\n/g, ' ') : 'Looking at this move'}</div></div>`;
-      } else tell(i, !bot || last.color === state.play.you);
+      else if (bot && last.color !== state.play.you && index > 0) {
+        tell(index - 1, true);
+        const record = last;
+        reply = `<div class="foe">${record.grade ? gradeBadge(record.grade.name) : ''}<div><b>${bot.name} played ${moveNumber(index)}${record.san}</b><br>${record.grade ? escapeHtml(app.describeMove(state.play.path, index, record.grade, record.analyses[0], record.analyses[1], showEnd)).replace(/\n/g, ' ') : 'Looking at this move'}</div></div>`;
+      } else tell(index, !bot || last.color === state.play.you);
     }
     showContent(
-      foe +
+      reply +
         (state.hintMove && state.hintLevel
           ? `<p class="cap2" style="margin-top:8px">Hint: ${escapeHtml(formatLine(position(), [state.hintMove], 1))}. ${escapeHtml(capitalize(explainMove(position(), state.hintMove, last?.move)?.reasons.join(', ') || ''))}.</p>`
           : '') +
@@ -246,7 +259,7 @@ ChessApp.modes.play = (app) => {
     showMoves(
       state.play.path,
       state.play.at,
-      state.options.coach ? (j) => state.play.path[j].grade?.name : null,
+      state.options.coach ? (moveIndex) => state.play.path[moveIndex].grade?.name : null,
     );
     showButtons(
       iconButton('xfirst', 'First move', !state.play.at) +
@@ -256,15 +269,15 @@ ChessApp.modes.play = (app) => {
         iconButton('xflip', 'Flip board') +
         (state.play.fail ? button('pretry', 'Try again', 'go') : '') +
         (end
-          ? button('pnew', 'New game') + button('greview', 'Game Review', 'go', n < 2)
+          ? button('pnew', 'New game') + button('greview', 'Game Review', 'go', moveCount < 2)
           : bot
             ? button('phint', 'Hint', '', !app.target()) +
-              button('pundo', 'Take back', '', n < (state.play.you === 'w' ? 1 : 2)) +
-              button('presign', 'Resign', '', !n)
+              button('pundo', 'Take back', '', moveCount < (state.play.you === 'w' ? 1 : 2)) +
+              button('presign', 'Resign', '', !moveCount)
             : (state.options.hint ? button('phint', 'Hint', '', !app.target()) : '') +
-              button('pundo', 'Take back', '', !n) +
+              button('pundo', 'Take back', '', !moveCount) +
               button('pnew', 'New game') +
-              button('finish', 'Finish', 'go', n < 2)),
+              button('finish', 'Finish', 'go', moveCount < 2)),
     );
   }
 
@@ -280,79 +293,87 @@ ChessApp.modes.play = (app) => {
 
   // Weak levels choose among all moves with random error, stronger ones use Stockfish's rating limit
   async function botMove() {
-    const g = state.play,
-      n = g.path.length,
-      fen = g.path.at(-1)?.fen || START_FEN;
+    const game = state.play,
+      moveCount = game.path.length,
+      fen = game.path.at(-1)?.fen || START_FEN;
     if (
       state.mode !== 'play' ||
-      g.stage !== 'on' ||
-      g.bot === null ||
-      findEnding(g) ||
-      new Chess(fen).turn() === g.you ||
-      g.busy
+      game.stage !== 'on' ||
+      game.bot === null ||
+      findEnding(game) ||
+      new Chess(fen).turn() === game.you ||
+      game.busy
     )
       return;
-    const b = BOTS[g.bot],
+    const level = BOTS[game.bot],
       session = analysis.currentSession(),
-      ok = () => state.play === g && analysis.isCurrent(session) && g.path.length === n && !g.over,
-      t0 = Date.now();
-    state.setThinking(g, true);
+      isCurrent = () =>
+        state.play === game &&
+        analysis.isCurrent(session) &&
+        game.path.length === moveCount &&
+        !game.over,
+      started = Date.now();
+    state.setThinking(game, true);
     app.refresh();
     try {
       await analysis.prepare();
-      if (!ok()) return;
-      if (state.options.coach && n) {
-        await coach(g, n - 1);
-        if (!ok()) return;
+      if (!isCurrent()) return;
+      if (state.options.coach && moveCount) {
+        await coach(game, moveCount - 1);
+        if (!isCurrent()) return;
         // the engine failed: wait for Try again
-        if (g.fail) {
-          state.setThinking(g, false);
+        if (game.fail) {
+          state.setThinking(game, false);
           app.refresh();
           return;
         }
       }
-      const r = await analysis.analyse(
+      const lines = await analysis.analyse(
         fen,
-        b.elo ? 350 : 900,
-        b.noise ? 80 : 1,
-        ok,
-        b.noise ? { depth: 4 } : b.elo ? { elo: b.elo } : {},
+        level.elo ? 350 : 900,
+        level.noise ? 80 : 1,
+        isCurrent,
+        level.noise ? { depth: 4 } : level.elo ? { elo: level.elo } : {},
       );
-      if (!ok()) return;
-      let u = r.move;
-      if (b.noise) {
-        const s = colorName(new Chess(fen).turn()) === 'White' ? 1 : -1,
-          rnd = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(6.283 * Math.random());
-        u = r
-          .map((x) => [Math.max(-1500, Math.min(1500, s * x.cp)) + b.noise * rnd(), x.uci])
-          .sort((a, c) => c[0] - a[0])[0]?.[1];
+      if (!isCurrent()) return;
+      let uci = lines.move;
+      if (level.noise) {
+        const sign = colorName(new Chess(fen).turn()) === 'White' ? 1 : -1,
+          random = () =>
+            Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(6.283 * Math.random());
+        uci = lines
+          .map((line) => [
+            Math.max(-1500, Math.min(1500, sign * line.cp)) + level.noise * random(),
+            line.uci,
+          ])
+          .sort((first, second) => second[0] - first[0])[0]?.[1];
       }
-      const wait = 500 - (Date.now() - t0);
-      if (wait > 0) await new Promise((z) => setTimeout(z, wait));
-      if (!ok()) return;
-      const G = new Chess(fen),
-        m = applyUci(G, u || '');
-      if (!m) throw Error('no move');
-      state.addComputerMove(g, createMoveRecord(fen, m, G.fen()));
+      const wait = 500 - (Date.now() - started);
+      if (wait > 0) await new Promise((done) => setTimeout(done, wait));
+      if (!isCurrent()) return;
+      const board = new Chess(fen),
+        move = applyUci(board, uci || '');
+      if (!move) throw Error('no move');
+      state.addComputerMove(game, createMoveRecord(fen, move, board.fen()));
       app.save();
       app.refresh();
-    } catch (e) {
-      console.error(e);
-      if (ok()) {
-        state.setThinking(g, false);
-        state.setGameError(g, app.engineProblem(e));
+    } catch (error) {
+      console.error(error);
+      if (isCurrent()) {
+        state.setThinking(game, false);
+        state.setGameError(game, app.engineProblem(error));
         app.refresh();
       }
     }
   }
 
-  function playMove(r) {
+  function playMove(chosen) {
     let record = null; // the same move as before is only replayed
-    if (state.play.path[state.play.at]?.san !== r.san || state.play.bot !== null) {
+    if (state.play.path[state.play.at]?.san !== chosen.san || state.play.bot !== null) {
       const before = position(),
-        G = new Chess(before),
-        m = G.move(r.san);
-      record = createMoveRecord(before, m, G.fen());
+        game = new Chess(before),
+        move = game.move(chosen.san);
+      record = createMoveRecord(before, move, game.fen());
     }
     state.playMove(record);
     app.save();
@@ -421,16 +442,16 @@ ChessApp.modes.play = (app) => {
     },
     phint: async () => {
       const fen = position(),
-        g = state.play;
+        game = state.play;
       try {
-        const r = await analysis.analysePosition(fen);
-        if (r && isShown(g) && position() === fen && app.target()) {
-          state.showHint(r[0].uci);
+        const lines = await analysis.analysePosition(fen);
+        if (lines && isShown(game) && position() === fen && app.target()) {
+          state.showHint(lines[0].uci);
           app.refresh();
         }
-      } catch (e) {
-        console.error(e);
-        state.setGameError(g, app.engineProblem(e));
+      } catch (error) {
+        console.error(error);
+        state.setGameError(game, app.engineProblem(error));
         app.refresh();
       }
     },

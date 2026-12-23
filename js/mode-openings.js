@@ -19,19 +19,20 @@ ChessApp.modes.openings = (app) => {
     showContent,
     showButtons,
   } = ui;
-  const low = (s) => s[0].toLowerCase() + s.slice(1);
+  const low = (text) => text[0].toLowerCase() + text.slice(1);
   let timer = 0; // the next move that is played by itself
 
   // The question on the screen, or null
-  const cur = () => (state.mode === 'quiz' ? state.quiz.questions[state.quiz.index] : null);
+  const currentQuestion = () =>
+    state.mode === 'quiz' ? state.quiz.questions[state.quiz.index] : null;
   // How a random round tells which line to play
-  const cue = () => state.lesson.cue || (state.lesson.sys || [state.lesson.name]).join(' › ');
+  const roundTask = () => state.lesson.cue || (state.lesson.sys || [state.lesson.name]).join(' › ');
 
   // ---------- what the board shows ----------
 
   function position() {
     const { mode, lesson, step } = state;
-    const question = cur();
+    const question = currentQuestion();
     if (question) {
       const move = question.lesson.moves[question.index];
       return state.quiz.answer ? move.fen : move.before;
@@ -45,7 +46,7 @@ ChessApp.modes.openings = (app) => {
   // The move to find, or just {color: 'w'} in Explore, where every move is allowed
   function target() {
     const { mode, lesson, step, explore } = state;
-    const question = cur();
+    const question = currentQuestion();
     if (question) return state.quiz.answer ? null : question.lesson.moves[question.index];
     if (mode === 'white') {
       const game = new Chess(position());
@@ -58,7 +59,7 @@ ChessApp.modes.openings = (app) => {
 
   function view() {
     const { mode, lesson, step, opening } = state;
-    const question = cur();
+    const question = currentQuestion();
     if (question) {
       const { lesson: asked, index } = question;
       const last = asked.moves[state.quiz.answer ? index : index - 1];
@@ -78,10 +79,11 @@ ChessApp.modes.openings = (app) => {
 
   // ---------- opening pages ----------
 
-  const learned = (o) => o.lines.filter((l) => state.learned.has(l.id)).length;
-  const prog = (o) =>
-    `<div class="bar" role="img" aria-label="${learned(o)} of ${o.lines.length} lessons learned"><i style="width:${(learned(o) / o.lines.length) * 100}%"></i></div>`;
-  const OPTABS = () => [
+  const learned = (opening) =>
+    opening.lines.filter((lesson) => state.learned.has(lesson.id)).length;
+  const progressBar = (opening) =>
+    `<div class="bar" role="img" aria-label="${learned(opening)} of ${opening.lines.length} lessons learned"><i style="width:${(learned(opening) / opening.lines.length) * 100}%"></i></div>`;
+  const openingTabs = () => [
     ['op', 'Lessons'],
     ['mix', 'Random'],
     ...(state.opening.side === 'b' ? [['white', 'Explore']] : []),
@@ -94,8 +96,8 @@ ChessApp.modes.openings = (app) => {
     showContent(
       '<div class="stack">' +
         OPENINGS.map(
-          (o) =>
-            `<button class="op" data-op="${o.id}">${miniBoard(o.fen)}<div><h3>${o.title}</h3><p>${o.about}</p>${prog(o)}<p>${learned(o)} of ${o.lines.length} lessons learned</p></div></button>`,
+          (opening) =>
+            `<button class="op" data-op="${opening.id}">${miniBoard(opening.fen)}<div><h3>${opening.title}</h3><p>${opening.about}</p>${progressBar(opening)}<p>${learned(opening)} of ${opening.lines.length} lessons learned</p></div></button>`,
         ).join('') +
         '</div>',
     );
@@ -110,21 +112,21 @@ ChessApp.modes.openings = (app) => {
           : ''),
       'hub',
     );
-    showTabs(OPTABS(), 'op');
+    showTabs(openingTabs(), 'op');
     showContent(
       '<div class="stack">' +
         state.opening.units
           .map(
-            (u) =>
-              `<div class="unit"><h3>${u.title}</h3><p>${u.about}</p><div class="opts">${u.lines.map((l) => `<button data-l="${l.id}">${l.name}${state.learned.has(l.id) ? '<em>✓ Learned</em>' : ''}</button>`).join('')}</div>${u.guide ? `<details><summary>Plans in this line</summary><div class="notes">${u.guide.map(([h, t]) => `<div><h4>${h}</h4><p>${capitalize(t)}</p></div>`).join('')}</div></details>` : ''}</div>`,
+            (unit) =>
+              `<div class="unit"><h3>${unit.title}</h3><p>${unit.about}</p><div class="opts">${unit.lines.map((lesson) => `<button data-l="${lesson.id}">${lesson.name}${state.learned.has(lesson.id) ? '<em>✓ Learned</em>' : ''}</button>`).join('')}</div>${unit.guide ? `<details><summary>Plans in this line</summary><div class="notes">${unit.guide.map(([title, text]) => `<div><h4>${title}</h4><p>${capitalize(text)}</p></div>`).join('')}</div></details>` : ''}</div>`,
           )
           .join('') +
         '</div>',
     );
-    const nx = state.opening.lines.find((l) => !state.learned.has(l.id));
+    const nextLesson = state.opening.lines.find((lesson) => !state.learned.has(lesson.id));
     showButtons(
-      (nx
-        ? button('opnext', 'Continue: ' + nx.name, 'go')
+      (nextLesson
+        ? button('opnext', 'Continue: ' + nextLesson.name, 'go')
         : button('mixgo', 'Practice at random', 'go', !state.lessonPool().length)) +
         button('reset', 'Reset progress'),
     );
@@ -132,33 +134,37 @@ ChessApp.modes.openings = (app) => {
 
   function plansPanel() {
     showHeader(state.opening.title, 'What to aim for in the middlegame, and how to study.', 'hub');
-    showTabs(OPTABS(), 'plans');
+    showTabs(openingTabs(), 'plans');
     showContent(
       '<div class="notes" style="padding:0">' +
-        state.opening.ideas.map(([h, t]) => `<div><h4>${h}</h4><p>${t}</p></div>`).join('') +
+        state.opening.ideas
+          .map(([title, text]) => `<div><h4>${title}</h4><p>${text}</p></div>`)
+          .join('') +
         '<h3 style="font-size:17px">Suggested order</h3>' +
-        state.opening.order.map(([h, t]) => `<div><h4>${h}</h4><p>${t}</p></div>`).join('') +
+        state.opening.order
+          .map(([title, text]) => `<div><h4>${title}</h4><p>${text}</p></div>`)
+          .join('') +
         '</div>',
     );
   }
 
   // ---------- lessons, practice and random rounds ----------
 
-  function lessonPanel(last, t) {
-    const end = state.step >= state.lesson.moves.length,
-      M = state.mode === 'mix',
-      dr = state.isPractising(),
-      slips = state.mistakes === 1 ? '1 mistake' : state.mistakes + ' mistakes';
+  function lessonPanel(last, expected) {
+    const isOver = state.step >= state.lesson.moves.length,
+      isRandom = state.mode === 'mix',
+      isPractice = state.isPractising(),
+      mistakes = state.mistakes === 1 ? '1 mistake' : state.mistakes + ' mistakes';
     showHeader(
-      M
-        ? end
+      isRandom
+        ? isOver
           ? `Round ${state.round.number}: ${state.lesson.name}`
           : `Random round ${state.round.number}`
         : state.lesson.name,
-      M ? `This round, play: ${cue()}` : state.lesson.goal,
+      isRandom ? `This round, play: ${roundTask()}` : state.lesson.goal,
       'op',
     );
-    if (!M)
+    if (!isRandom)
       showTabs(
         [
           ['learn', 'Learn'],
@@ -168,14 +174,14 @@ ChessApp.modes.openings = (app) => {
       );
     if (state.feedback)
       showMessage(state.feedback[0], state.feedback[1], { bad: state.feedback[2] });
-    else if (M && end)
+    else if (isRandom && isOver)
       showMessage(
-        state.mistakes ? `Round over, ${slips}` : 'Round over, no mistakes',
+        state.mistakes ? `Round over, ${mistakes}` : 'Round over, no mistakes',
         `Clean rounds: ${state.round.clean} of ${state.round.number}. ` + (last.text || ''),
       );
-    else if (dr && end)
+    else if (isPractice && isOver)
       showMessage(
-        state.mistakes ? `Lesson over, ${slips}` : 'Lesson over, no mistakes',
+        state.mistakes ? `Lesson over, ${mistakes}` : 'Lesson over, no mistakes',
         (last.text ? last.text + ' ' : '') +
           (state.mistakes
             ? 'Try once more for a clean run.'
@@ -183,82 +189,84 @@ ChessApp.modes.openings = (app) => {
       );
     else if (!state.step)
       showMessage(
-        dr ? `You play ${colorName(state.lesson.side)}` : 'Start the lesson',
-        dr
+        isPractice ? `You play ${colorName(state.lesson.side)}` : 'Start the lesson',
+        isPractice
           ? 'Play the moves from memory. The other side moves by itself.'
           : 'Press Next, or use the left and right arrow keys.',
       );
     else
       showMessage(
         moveNumber(state.step - 1) + last.san,
-        (last.text || (dr ? '' : 'Main-line move.')) + (t ? ' Your move.' : ''),
+        (last.text || (isPractice ? '' : 'Main-line move.')) + (expected ? ' Your move.' : ''),
       );
     showMoves(
-      dr ? state.lesson.moves.slice(0, state.step) : state.lesson.moves,
+      isPractice ? state.lesson.moves.slice(0, state.step) : state.lesson.moves,
       state.step,
       null,
-      dr,
+      isPractice,
     );
     showButtons(
       state.mode === 'learn'
         ? iconButton('xfirst', 'Start over', !state.step) +
             iconButton('xprev', 'Previous', !state.step) +
-            (end ? button('todrill', 'Practice this lesson', 'go') : button('vnext', 'Next', 'go'))
-        : M
+            (isOver
+              ? button('todrill', 'Practice this lesson', 'go')
+              : button('vnext', 'Next', 'go'))
+        : isRandom
           ? button('setup', 'Choose lessons') +
-            (end ? button('mixgo', 'Next round', 'go') : button('hint', 'Hint', '', !t))
+            (isOver ? button('mixgo', 'Next round', 'go') : button('hint', 'Hint', '', !expected))
           : button('restart', 'Start over') +
-            (end ? button('nextl', 'Next lesson', 'go') : button('hint', 'Hint', '', !t)),
+            (isOver ? button('nextl', 'Next lesson', 'go') : button('hint', 'Hint', '', !expected)),
     );
   }
 
-  function mixPanel(last, t) {
-    if (state.round.on) return lessonPanel(last, t);
-    const c = state.lessonPool().length;
+  function mixPanel(last, expected) {
+    if (state.round.on) return lessonPanel(last, expected);
+    const count = state.lessonPool().length;
     showHeader(
       state.opening.title,
       `You play ${colorName(state.opening.side)}. The site picks a random line and plays the other side.`,
       'hub',
     );
-    showTabs(OPTABS(), 'mix');
+    showTabs(openingTabs(), 'mix');
     showMessage(
-      `${c} of ${state.opening.own.length} lessons selected`,
+      `${count} of ${state.opening.own.length} lessons selected`,
       'Each round tells you which line to play, but not what your opponent will do.',
     );
     const list = showContent(
       '<div id="pick">' +
         state.opening.units
-          .map((u) => {
-            const a = u.lines.filter((l) => l.side === state.opening.side);
-            return a.length
-              ? `<fieldset><label class="u"><input type="checkbox" id="u-${u.id}" ${a.every((l) => state.selectedLessons.has(l.id)) ? 'checked' : ''}>${u.title}</label>${a.map((l) => `<label class="l"><input type="checkbox" id="m-${l.id}" ${state.selectedLessons.has(l.id) ? 'checked' : ''}>${l.name}</label>`).join('')}</fieldset>`
+          .map((unit) => {
+            const lessons = unit.lines.filter((l) => l.side === state.opening.side);
+            return lessons.length
+              ? `<fieldset><label class="u"><input type="checkbox" id="u-${unit.id}" ${lessons.every((l) => state.selectedLessons.has(l.id)) ? 'checked' : ''}>${unit.title}</label>${lessons.map((l) => `<label class="l"><input type="checkbox" id="m-${l.id}" ${state.selectedLessons.has(l.id) ? 'checked' : ''}>${l.name}</label>`).join('')}</fieldset>`
               : '';
           })
           .join('') +
         '</div>',
     );
-    for (const u of state.opening.units) {
-      const a = u.lines.filter((l) => l.side === state.opening.side),
-        k = a.filter((l) => state.selectedLessons.has(l.id)).length;
-      const box = list.querySelector('#u-' + u.id);
-      if (box) box.indeterminate = k > 0 && k < a.length;
+    for (const unit of state.opening.units) {
+      const lessons = unit.lines.filter((l) => l.side === state.opening.side),
+        selectedCount = lessons.filter((l) => state.selectedLessons.has(l.id)).length;
+      const box = list.querySelector('#u-' + unit.id);
+      if (box) box.indeterminate = selectedCount > 0 && selectedCount < lessons.length;
     }
     showButtons(
       button('mall', 'All') +
         button('mnone', 'None') +
         button('mnew', 'Not learned yet') +
-        button('mixgo', 'Start', 'go big', !c),
+        button('mixgo', 'Start', 'go big', !count),
     );
   }
 
-  function mixNext() {
+  function nextRound() {
     state.startNextRound();
     app.refresh();
-    auto();
+    playOtherSide();
   }
 
   // In practice the other side moves by itself; at the end the lesson counts as learned
-  function auto() {
+  function playOtherSide() {
     clearTimeout(timer);
     if (!state.isPractising()) return;
     if (state.step >= state.lesson.moves.length) {
@@ -277,39 +285,39 @@ ChessApp.modes.openings = (app) => {
         () => {
           state.advanceLesson();
           app.refresh();
-          auto();
+          playOtherSide();
         },
         state.step ? 650 : 350,
       );
   }
 
-  function tryLessonMove(r, t) {
-    if (r.san === t.san) {
+  function tryLessonMove(move, expected) {
+    if (move.san === expected.san) {
       state.advanceLesson();
       app.refresh();
-      auto();
+      playOtherSide();
       return;
     }
-    const also = state.opening.book
-      .get(state.lesson.side + positionKey(t.before))
-      ?.accepted.has(r.san);
-    if (!also) state.countWrongMove();
+    const isInOtherLesson = state.opening.book
+      .get(state.lesson.side + positionKey(expected.before))
+      ?.accepted.has(move.san);
+    if (!isInOtherLesson) state.countWrongMove();
     state.setFeedback(
-      also
+      isInOtherLesson
         ? [
-            `${r.san} is also playable`,
+            `${move.san} is also playable`,
             'It belongs to another lesson, but ' +
               (state.mode === 'mix'
-                ? `this round is ${cue()}`
+                ? `this round is ${roundTask()}`
                 : 'this lesson uses a different move') +
               '. Try again.',
           ]
         : [
-            `${r.san} is not the course move`,
+            `${move.san} is not the course move`,
             state.wrongTries > 1
               ? 'The square with the red frame is a hint.'
               : state.mode === 'mix'
-                ? `Try again. This round, play ${cue()}.`
+                ? `Try again. This round, play ${roundTask()}.`
                 : 'Try again. Remember the plan: ' + state.lesson.goal + '.',
             true,
           ],
@@ -320,15 +328,17 @@ ChessApp.modes.openings = (app) => {
   // ---------- quiz ----------
 
   function quizPanel() {
-    const q = cur();
+    const question = currentQuestion();
     showHeader(
-      q ? `Question ${state.quiz.index + 1} of ${state.quiz.questions.length}` : 'Quiz result',
-      q
-        ? `You play ${colorName(q.lesson.side)} in ${q.lesson.name}`
+      question
+        ? `Question ${state.quiz.index + 1} of ${state.quiz.questions.length}`
+        : 'Quiz result',
+      question
+        ? `You play ${colorName(question.lesson.side)} in ${question.lesson.name}`
         : `Your best score is ${state.bestScores[state.opening.id] || 0}`,
       'op',
     );
-    if (!q) {
+    if (!question) {
       showMessage(
         `${state.quiz.score} out of ${state.quiz.questions.length}`,
         state.quiz.score >= 8
@@ -342,17 +352,17 @@ ChessApp.modes.openings = (app) => {
       showMessage(
         state.quiz.isRight
           ? `Correct: ${state.quiz.answer}`
-          : `The answer is ${q.lesson.moves[q.index].san}`,
-        (state.quiz.isRight && state.quiz.answer !== q.lesson.moves[q.index].san
-          ? `This lesson plays ${q.lesson.moves[q.index].san}, but your move is also in the course. `
-          : '') + q.lesson.moves[q.index].text,
+          : `The answer is ${question.lesson.moves[question.index].san}`,
+        (state.quiz.isRight && state.quiz.answer !== question.lesson.moves[question.index].san
+          ? `This lesson plays ${question.lesson.moves[question.index].san}, but your move is also in the course. `
+          : '') + question.lesson.moves[question.index].text,
         { bad: !state.quiz.isRight },
       );
     else
       showMessage(
         'What is the best move?',
-        (q.index
-          ? `Your opponent just played ${moveNumber(q.index - 1)}${q.lesson.moves[q.index - 1].san}. `
+        (question.index
+          ? `Your opponent just played ${moveNumber(question.index - 1)}${question.lesson.moves[question.index - 1].san}. `
           : '') + 'Play it on the board. You get one try.',
       );
     showButtons(
@@ -374,193 +384,199 @@ ChessApp.modes.openings = (app) => {
   // ---------- Explore: you play White, Black answers from the course or Stockfish ----------
 
   // Names for the choices: the first level at which they differ
-  const names = (opts) => {
-    for (let d = 0; d < 3; d++) {
-      const t = opts.map((o) =>
-        [...new Set(o.lines.map((l) => l.sys?.[d]).filter(Boolean))].join(', '),
+  const replyNames = (replies) => {
+    for (let level = 0; level < 3; level++) {
+      const names = replies.map((choice) =>
+        [...new Set(choice.lines.map((lesson) => lesson.sys?.[level]).filter(Boolean))].join(', '),
       );
-      if (t.every(Boolean) && new Set(t).size === t.length) return t;
+      if (names.every(Boolean) && new Set(names).size === names.length) return names;
     }
-    return opts.map((o) => [...new Set(o.lines.map((l) => l.sys?.at(-1) || l.name))].join(', '));
+    return replies.map((choice) =>
+      [...new Set(choice.lines.map((lesson) => lesson.sys?.at(-1) || lesson.name))].join(', '),
+    );
   };
 
   function whitePanel(last) {
-    const g = state.explore,
-      o = g.replies,
-      n = g.path.length,
-      w = g.path[n - 2],
-      mine = last?.color === 'w',
-      next = !o && !mine ? app.course.movesFrom(state.opening, position()) : [],
-      end = findEnding(g);
+    const game = state.explore,
+      replies = game.replies,
+      moveCount = game.path.length,
+      yourMove = game.path[moveCount - 2],
+      isYourMove = last?.color === 'w',
+      next = !replies && !isYourMove ? app.course.movesFrom(state.opening, position()) : [],
+      end = findEnding(game);
     showHeader(
       state.opening.title,
       'You play White. Black answers from the course when it can, and Stockfish answers the rest.',
       'hub',
     );
-    showTabs(OPTABS(), 'white');
-    const wt = w?.offCourse && w.text ? w.text + '\n' : '',
+    showTabs(openingTabs(), 'white');
+    const yourMoveText = yourMove?.offCourse && yourMove.text ? yourMove.text + '\n' : '',
       tail =
         next.length || end || last?.fromEngine || !last
           ? ''
           : '\nThat is the end of this course line. Keep playing and Stockfish will answer.';
-    if (end) showMessage(moveNumber(n - 1) + last.san + ', ' + low(end), last.text);
-    else if (g.fail) showMessage('Stockfish is not available', g.fail, { bad: true });
-    else if (o)
+    if (end) showMessage(moveNumber(moveCount - 1) + last.san + ', ' + low(end), last.text);
+    else if (game.fail) showMessage('Stockfish is not available', game.fail, { bad: true });
+    else if (replies)
       showMessage(
-        `${moveNumber(n - 1)}${last.san}: Black has ${o.length} good answers`,
+        `${moveNumber(moveCount - 1)}${last.san}: Black has ${replies.length} good answers`,
         (last.text ? last.text + '\n' : '') +
-          (o[0].fromEngine
+          (replies[0].fromEngine
             ? 'Stockfish rates these about the same. Which one should Black play?'
             : 'Which line should Black play?'),
       );
     else if (!last) showMessage('Play any White move', 'Use the board, or pick a move below.');
-    else if (mine)
+    else if (isYourMove)
       showMessage(
-        moveNumber(n - 1) + last.san,
-        g.wait ? app.loadingText() || g.wait : last.text || 'Black is thinking',
+        moveNumber(moveCount - 1) + last.san,
+        game.wait ? app.loadingText() || game.wait : last.text || 'Black is thinking',
       );
     else
       showMessage(
-        'Black plays ' + moveNumber(n - 1) + last.san,
-        wt + (last.text || 'Main-line move.') + tail,
+        'Black plays ' + moveNumber(moveCount - 1) + last.san,
+        yourMoveText + (last.text || 'Main-line move.') + tail,
       );
-    if (o) {
-      const t = o[0].fromEngine ? o.map((m) => m.score) : names(o);
+    if (replies) {
+      const names = replies[0].fromEngine ? replies.map((m) => m.score) : replyNames(replies);
       showContent(
-        `<div class="opts">${o.map((m, i) => `<button data-o="${i}"><b>${moveNumber(n)}${m.san}: ${escapeHtml(t[i])}</b>${escapeHtml(m.text)}</button>`).join('')}</div>`,
+        `<div class="opts">${replies.map((m, i) => `<button data-o="${i}"><b>${moveNumber(moveCount)}${m.san}: ${escapeHtml(names[i])}</b>${escapeHtml(m.text)}</button>`).join('')}</div>`,
       );
     } else if (next.length)
       showContent(
         `<p class="cap2" style="margin-bottom:6px">White moves covered in the course</p><div class="opts small">${next.map((m) => `<button data-w="${m.san}">${m.san}</button>`).join('')}</div>`,
       );
-    showMoves(g.path, n, null, true);
+    showMoves(game.path, moveCount, null, true);
     showButtons(
-      (g.fail ? button('wretry', 'Try again', 'go') : '') +
-        button('wnew', 'New game', '', !n) +
-        button('wundo', 'Take back', '', !n) +
+      (game.fail ? button('wretry', 'Try again', 'go') : '') +
+        button('wnew', 'New game', '', !moveCount) +
+        button('wundo', 'Take back', '', !moveCount) +
         (end
-          ? button('greview', 'Game Review', 'go', n < 2)
-          : button('finish', 'Finish', 'go', n < 2)),
+          ? button('greview', 'Game Review', 'go', moveCount < 2)
+          : button('finish', 'Finish', 'go', moveCount < 2)),
     );
   }
 
   function reply() {
     app.halt();
-    const o = app.course.movesFrom(state.opening, position());
+    const replies = app.course.movesFrom(state.opening, position());
     if (findEnding(state.explore)) {
       app.refresh();
       return;
     }
-    if (o.length > 1) state.updateExplore(state.explore, { replies: o });
-    else if (o.length)
+    if (replies.length > 1) state.updateExplore(state.explore, { replies });
+    else if (replies.length)
       timer = setTimeout(() => {
-        state.addExploreMove(state.explore, o[0]);
+        state.addExploreMove(state.explore, replies[0]);
         app.refresh();
       }, 700);
     else {
-      ask();
+      askStockfish();
       return;
     }
     app.refresh();
   }
 
   // Stockfish answers for Black: rate White's last move first, then find up to 3 replies with close scores
-  async function ask() {
-    const g = state.explore,
-      job = g.job,
-      live = () => state.explore === g && g.job === job,
-      last = g.path.at(-1);
-    state.updateExplore(g, { wait: 'Getting Stockfish ready' });
+  async function askStockfish() {
+    const game = state.explore,
+      job = game.job,
+      isCurrent = () => state.explore === game && game.job === job,
+      last = game.path.at(-1);
+    state.updateExplore(game, { wait: 'Getting Stockfish ready' });
     app.refresh();
     try {
       await analysis.prepare();
-      if (!live()) return;
-      state.updateExplore(g, {
+      if (!isCurrent()) return;
+      state.updateExplore(game, {
         wait: 'This move is not in the course. Stockfish is thinking for Black.',
       });
       app.refresh();
-      const [was] = await analysis.analyse(last.before, 600, 1, live);
-      if (!live()) return;
-      const res = await analysis.analyse(last.fen, 1300, 3, live);
-      if (!live()) return;
-      if (!res.length) throw Error('no move');
-      const loss = was ? was.cp - res[0].cp : 0,
-        best = was && formatLine(last.before, was.pv, 1);
+      const [before] = await analysis.analyse(last.before, 600, 1, isCurrent);
+      if (!isCurrent()) return;
+      const lines = await analysis.analyse(last.fen, 1300, 3, isCurrent);
+      if (!isCurrent()) return;
+      if (!lines.length) throw Error('no move');
+      const loss = before ? before.cp - lines[0].cp : 0,
+        best = before && formatLine(last.before, before.pv, 1);
       if (last.offCourse)
         state.setMoveText(
           last,
-          (loss >= 50 && was.uci !== last.from + last.to
+          (loss >= 50 && before.uci !== last.from + last.to
             ? `This White move is a mistake. ${best} is better. `
-            : '') + `Evaluation: ${describeScore(res[0].cp)}.`,
+            : '') + `Evaluation: ${describeScore(lines[0].cp)}.`,
         );
-      const o = res
-        .filter((x) => (Math.abs(x.cp) < 90000 ? x.cp - res[0].cp <= 25 : x === res[0]))
-        .map((x) => {
-          const e = explainMove(last.fen, x.uci, last.move),
-            l = formatLine(last.fen, x.pv, 5);
+      const replies = lines
+        .filter((line) =>
+          Math.abs(line.cp) < 90000 ? line.cp - lines[0].cp <= 25 : line === lines[0],
+        )
+        .map((line) => {
+          const explained = explainMove(last.fen, line.uci, last.move),
+            likelyLine = formatLine(last.fen, line.pv, 5);
           return {
-            san: e.move.san,
-            from: e.move.from,
-            to: e.move.to,
+            san: explained.move.san,
+            from: explained.move.from,
+            to: explained.move.to,
             color: 'b',
             before: last.fen,
-            fen: e.fenAfter,
+            fen: explained.fenAfter,
             marks: [],
             fromEngine: true,
-            move: e.move,
-            score: describeScore(x.cp),
+            move: explained.move,
+            score: describeScore(line.cp),
             text:
-              capitalize(e.reasons.join(', ')) +
+              capitalize(explained.reasons.join(', ')) +
               '.' +
-              (x.pv.length > 1 ? ` Likely line: ${l}` : ''),
+              (line.pv.length > 1 ? ` Likely line: ${likelyLine}` : ''),
           };
         });
-      state.updateExplore(g, { wait: null });
-      if (o.length > 1) {
-        state.updateExplore(g, { replies: o });
+      state.updateExplore(game, { wait: null });
+      if (replies.length > 1) {
+        state.updateExplore(game, { replies });
         state.resetBoard();
-      } else state.addExploreMove(g, o[0]);
+      } else state.addExploreMove(game, replies[0]);
       app.refresh();
-    } catch (e) {
-      console.error(e);
-      if (!live()) return;
-      state.updateExplore(g, {
+    } catch (error) {
+      console.error(error);
+      if (!isCurrent()) return;
+      state.updateExplore(game, {
         wait: null,
-        fail: app.engineProblem(e) + ' You can also take back and play a course move.',
+        fail: app.engineProblem(error) + ' You can also take back and play a course move.',
       });
       app.refresh();
     }
   }
 
-  function white(mv) {
+  function playWhite(chosen) {
     const before = position();
-    let e = app.course.movesFrom(state.opening, before).find((m) => m.san === mv.san);
-    if (!e) {
-      const g = new Chess(before),
-        m = g.move(mv.san);
-      e = {
-        san: m.san,
-        from: m.from,
-        to: m.to,
+    let record = app.course
+      .movesFrom(state.opening, before)
+      .find((move) => move.san === chosen.san);
+    if (!record) {
+      const game = new Chess(before),
+        move = game.move(chosen.san);
+      record = {
+        san: move.san,
+        from: move.from,
+        to: move.to,
         color: 'w',
         before,
-        fen: g.fen(),
+        fen: game.fen(),
         text: '',
         marks: [],
         offCourse: true,
-        move: m,
+        move,
       };
     }
-    state.addExploreMove(state.explore, e);
+    state.addExploreMove(state.explore, record);
     reply();
   }
 
   // ---------- what the user does ----------
 
-  function openLesson(id, m = 'learn') {
+  function openLesson(id, screen = 'learn') {
     state.startLesson(app.course.lessons.find((l) => l.id === id));
-    app.openScreen(m);
-    auto();
+    app.openScreen(screen);
+    playOtherSide();
   }
 
   // Leaves the current screen and opens another one that needs its own state
@@ -595,7 +611,7 @@ ChessApp.modes.openings = (app) => {
         app.halt();
         state.openRandomPractice();
       }
-      mixNext();
+      nextRound();
     },
     mall: () => {
       for (const l of state.opening.own) state.selectLesson(l.id, true);
@@ -636,7 +652,7 @@ ChessApp.modes.openings = (app) => {
     click(event) {
       const d = event.target.closest('button')?.dataset;
       if (!d) return;
-      if (d.w) white({ san: d.w });
+      if (d.w) playWhite({ san: d.w });
       else if (d.o) {
         state.chooseReply(d.o);
         app.refresh();
@@ -690,7 +706,7 @@ ChessApp.modes.openings = (app) => {
     choosesPromotion: () => state.mode === 'white',
     move(move, expected) {
       if (state.mode === 'quiz') answer(move.san);
-      else if (state.mode === 'white') white(move);
+      else if (state.mode === 'white') playWhite(move);
       else tryLessonMove(move, expected);
     },
     canStep: () => state.mode === 'learn',

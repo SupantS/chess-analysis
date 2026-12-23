@@ -7,71 +7,72 @@
   const { state, storage, analysis, boardView, ui } = ChessApp;
 
   // ---------- opening library ----------
-  const parse = (l) => {
-    const g = new Chess(),
-      m = [];
-    for (const x of l.pgn.matchAll(/\{([^}]*)\}|([^\s{}]+)/g)) {
-      if (x[1] !== undefined) {
-        const c = m[m.length - 1];
-        c.marks = [...x[1].matchAll(/@([a-h1-8]+)/g)].map((a) => a[1]);
-        c.text = x[1].replace(/\s*@[a-h1-8]+/g, '').trim();
+  // Turns the text of a lesson into moves with comments, arrows and squares
+  const parse = (lesson) => {
+    const game = new Chess(),
+      moves = [];
+    for (const token of lesson.pgn.matchAll(/\{([^}]*)\}|([^\s{}]+)/g)) {
+      if (token[1] !== undefined) {
+        const commented = moves[moves.length - 1];
+        commented.marks = [...token[1].matchAll(/@([a-h1-8]+)/g)].map((mark) => mark[1]);
+        commented.text = token[1].replace(/\s*@[a-h1-8]+/g, '').trim();
         continue;
       }
-      const before = g.fen(),
-        r = g.move(x[2]);
-      if (!r) {
-        console.error('illegal move:', l.id, x[2]);
+      const before = game.fen(),
+        move = game.move(token[2]);
+      if (!move) {
+        console.error('illegal move:', lesson.id, token[2]);
         break;
       }
-      m.push({
-        san: r.san,
-        from: r.from,
-        to: r.to,
-        color: r.color,
+      moves.push({
+        san: move.san,
+        from: move.from,
+        to: move.to,
+        color: move.color,
         before,
-        fen: g.fen(),
+        fen: game.fen(),
         text: '',
         marks: [],
-        move: r,
+        move,
       });
     }
-    return m;
+    return moves;
   };
   const lessons = [];
-  for (const o of OPENINGS) {
-    o.fen = o.moves ? buildPath(o.moves.split(' ')).at(-1).fen : START_FEN;
-    o.lines = o.units.flatMap((u) => u.lines);
-    o.own = o.lines.filter((l) => l.side === o.side);
-    o.book = new Map();
-    for (const l of o.lines) {
-      l.opening = o;
-      l.moves = parse(l);
-      lessons.push(l);
-      ChessApp.openingBook.addLine(l.moves.map((m) => m.san));
+  for (const opening of OPENINGS) {
+    opening.fen = opening.moves ? buildPath(opening.moves.split(' ')).at(-1).fen : START_FEN;
+    opening.lines = opening.units.flatMap((unit) => unit.lines);
+    opening.own = opening.lines.filter((lesson) => lesson.side === opening.side);
+    opening.book = new Map();
+    for (const lesson of opening.lines) {
+      lesson.opening = opening;
+      lesson.moves = parse(lesson);
+      lessons.push(lesson);
+      ChessApp.openingBook.addLine(lesson.moves.map((move) => move.san));
       // every move the opening teaches in each position, used to mark the quiz
-      l.moves.forEach((m, i) => {
-        if (m.color !== l.side) return;
-        const k = l.side + positionKey(m.before);
-        if (!o.book.has(k)) o.book.set(k, { lesson: l, index: i, accepted: new Set() });
-        o.book.get(k).accepted.add(m.san);
+      lesson.moves.forEach((move, index) => {
+        if (move.color !== lesson.side) return;
+        const key = lesson.side + positionKey(move.before);
+        if (!opening.book.has(key)) opening.book.set(key, { lesson, index, accepted: new Set() });
+        opening.book.get(key).accepted.add(move.san);
       });
     }
   }
   // Course trees, one for each opening: position -> moves, from its lessons where the learner plays Black
   const trees = new Map(OPENINGS.map((opening) => [opening, new Map()]));
-  for (const l of lessons)
-    if (l.side === 'b')
-      for (const m of l.moves) {
-        const tree = trees.get(l.opening);
-        const k = positionKey(m.before);
-        if (!tree.has(k)) tree.set(k, new Map());
-        const n = tree.get(k);
-        if (!n.has(m.san)) n.set(m.san, { ...m, lines: [] });
-        const e = n.get(m.san);
-        e.lines.push(l);
-        if (m.text.length > e.text.length) {
-          e.text = m.text;
-          e.marks = m.marks;
+  for (const lesson of lessons)
+    if (lesson.side === 'b')
+      for (const move of lesson.moves) {
+        const tree = trees.get(lesson.opening);
+        const key = positionKey(move.before);
+        if (!tree.has(key)) tree.set(key, new Map());
+        const choices = tree.get(key);
+        if (!choices.has(move.san)) choices.set(move.san, { ...move, lines: [] });
+        const known = choices.get(move.san);
+        known.lines.push(lesson);
+        if (move.text.length > known.text.length) {
+          known.text = move.text;
+          known.marks = move.marks;
         }
       }
   const course = {
@@ -168,54 +169,55 @@
     return ['inaccuracy', 'mistake', 'miss', 'blunder'].includes(grade);
   }
   // spoil=false hides how to punish the move (used for the computer's mistakes while you play)
-  function describeMove(path, i, o, A, Bv, spoil = true) {
-    const e = path[i],
-      prev = path[i - 1]?.move,
-      t = [],
-      why = (f, u, l) => capitalize(explainMove(f, u, l)?.reasons.join(', ') || ''),
-      dot = (s) => s && s + '.',
-      mine = dot(why(e.before, e.uci, prev)),
-      lessonText = course.textFor(e),
-      best = o.loss ? formatLine(e.before, [o.best], 1) : '';
-    if (o.name === 'book') {
-      const n = ChessApp.openingBook.findName(path.slice(0, i + 1));
-      t.push(n ? n + '.' : '', lessonText || mine);
-    } else if (isBad(o.name)) {
+  function describeMove(path, index, grade, linesBefore, linesAfter, spoil = true) {
+    const record = path[index],
+      previous = path[index - 1]?.move,
+      sentences = [],
+      why = (fen, uci, previousMove) =>
+        capitalize(explainMove(fen, uci, previousMove)?.reasons.join(', ') || ''),
+      dot = (text) => text && text + '.',
+      reason = dot(why(record.before, record.uci, previous)),
+      lessonText = course.textFor(record),
+      best = grade.loss ? formatLine(record.before, [grade.best], 1) : '';
+    if (grade.name === 'book') {
+      const opening = ChessApp.openingBook.findName(path.slice(0, index + 1));
+      sentences.push(opening ? opening + '.' : '', lessonText || reason);
+    } else if (isBad(grade.name)) {
       if (!spoil) {
-        t.push(mine, 'It is not the best move. Look for a strong reply.');
+        sentences.push(reason, 'It is not the best move. Look for a strong reply.');
       } else {
-        if (o.name === 'miss')
-          t.push('The opponent had just slipped, and this move lets the chance go.');
-        t.push(
-          colorName(e.color) +
+        if (grade.name === 'miss')
+          sentences.push('The opponent had just slipped, and this move lets the chance go.');
+        sentences.push(
+          colorName(record.color) +
             "'s winning chances fall from " +
-            Math.round(o.before) +
+            Math.round(grade.before) +
             '% to ' +
-            Math.round(o.after) +
+            Math.round(grade.after) +
             '%.',
         );
-        const r = Bv[0];
-        if (r.uci)
-          t.push(
+        const answer = linesAfter[0];
+        if (answer.uci)
+          sentences.push(
             'The problem is ' +
-              formatLine(e.fen, [r.uci], 1) +
+              formatLine(record.fen, [answer.uci], 1) +
               '. ' +
-              dot(why(e.fen, r.uci, e.move)),
+              dot(why(record.fen, answer.uci, record.move)),
           );
-        t.push(
-          'Better was ' + best + '. ' + dot(why(e.before, o.best, prev)),
-          'Likely line: ' + formatLine(e.before, A[0].pv, 5),
+        sentences.push(
+          'Better was ' + best + '. ' + dot(why(record.before, grade.best, previous)),
+          'Likely line: ' + formatLine(record.before, linesBefore[0].pv, 5),
         );
       }
     } else {
-      if (o.name === 'brilliant')
-        t.push('It lets a piece be taken, yet it is the best move or just as good.');
-      if (o.name === 'great') t.push('Every other move is clearly worse.');
-      if (o.name === 'forced') t.push('The only legal move.');
-      t.push(lessonText || mine);
-      if (o.loss && best && spoil) t.push('Stockfish slightly prefers ' + best + '.');
+      if (grade.name === 'brilliant')
+        sentences.push('It lets a piece be taken, yet it is the best move or just as good.');
+      if (grade.name === 'great') sentences.push('Every other move is clearly worse.');
+      if (grade.name === 'forced') sentences.push('The only legal move.');
+      sentences.push(lessonText || reason);
+      if (grade.loss && best && spoil) sentences.push('Stockfish slightly prefers ' + best + '.');
     }
-    return t.filter(Boolean).join('\n');
+    return sentences.filter(Boolean).join('\n');
   }
 
   // ---------- drawing ----------
