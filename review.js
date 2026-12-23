@@ -1,5 +1,6 @@
 // Game review: opening names, PGN reading, move grades from Stockfish results, accuracy (no page code here)
 const Review = (() => {
+  const { PIECE_VALUES, START_FEN, opponent, positionKey, withSideToMove } = ChessApp.utils;
   // Common openings, used for names and to decide which moves are book (Sicilian lines also come from course.js)
   const OPEN = `Sicilian Defense|e4 c5
 Sicilian: Alapin|e4 c5 c3
@@ -83,7 +84,6 @@ Nimzo-Larsen Attack|b3 e5`
       const [name, m] = x.split('|');
       return { name, m: m.split(' ') };
     });
-  const key = (f) => f.split(' ').slice(0, 3).join(' ');
   const book = new Set(),
     named = new Map();
   // The last position of a line gets its name; positions on the way keep the name of the shorter line before them
@@ -91,17 +91,17 @@ Nimzo-Larsen Attack|b3 e5`
     const g = new Chess();
     for (const s of sans) {
       if (!g.move(s)) throw Error('opening: ' + name + ' ' + s);
-      book.add(key(g.fen()));
+      book.add(positionKey(g.fen()));
     }
     if (name) {
-      const k = key(g.fen());
+      const k = positionKey(g.fen());
       if (!named.has(k)) named.set(k, name);
     }
   }
   for (const o of OPEN) addLine(o.m, o.name);
   const opening = (path) => {
     for (let i = path.length - 1; i >= 0; i--) {
-      const n = named.get(key(path[i].fen));
+      const n = named.get(positionKey(path[i].fen));
       if (n) return n;
     }
     return '';
@@ -134,7 +134,7 @@ Nimzo-Larsen Attack|b3 e5`
     if ((text.match(/\[Event\s/g) || []).length > 1)
       return { err: 'This text contains several games. Paste one game at a time.' };
     const fen = tag('FEN');
-    if (fen && key(fen) !== key(new Chess().fen()))
+    if (fen && positionKey(fen) !== positionKey(START_FEN))
       return {
         err: 'This game does not start from the normal position, so it cannot be reviewed.',
       };
@@ -172,7 +172,6 @@ Nimzo-Larsen Attack|b3 e5`
     };
   }
 
-  const VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 99 };
   const win = (cp) => 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1); // White's winning chances 0-100 (the public Lichess formula)
   // Finished positions need no engine
   const terminal = (fen) => {
@@ -191,7 +190,7 @@ Nimzo-Larsen Attack|b3 e5`
         g.move(x);
         const back = g.moves({ verbose: true }).some((y) => y.to === x.to);
         g.undo();
-        const net = VAL[x.captured] - (back ? VAL[x.piece] : 0);
+        const net = PIECE_VALUES[x.captured] - (back ? PIECE_VALUES[x.piece] : 0);
         o[x.to] = Math.max(o[x.to] || 0, net);
       }
     return o;
@@ -199,11 +198,8 @@ Nimzo-Larsen Attack|b3 e5`
   function sacrifice(e) {
     const g = new Chess(e.fen),
       now = hanging(g),
-      p = e.before.split(' ');
-    p[1] = e.color === 'w' ? 'b' : 'w';
-    p[3] = '-';
-    const was = hanging(new Chess(p.join(' '))),
-      got = e.move.captured ? VAL[e.move.captured] : 0;
+      was = hanging(withSideToMove(e.before, opponent(e.color))),
+      got = e.move.captured ? PIECE_VALUES[e.move.captured] : 0;
     return Object.entries(now).some(
       ([s, v]) => v - got >= 2 && (s === e.to ? !((was[e.from] || 0) >= 2) : !((was[s] || 0) >= 2)),
     );
@@ -240,7 +236,8 @@ Nimzo-Larsen Attack|b3 e5`
       if (m.captured) {
         G.move(m);
         easy =
-          VAL[m.captured] >= VAL[m.piece] || !G.moves({ verbose: true }).some((y) => y.to === m.to);
+          PIECE_VALUES[m.captured] >= PIECE_VALUES[m.piece] ||
+          !G.moves({ verbose: true }).some((y) => y.to === m.to);
       }
       c =
         altWin !== null && b - altWin >= 10 && altWin <= 70 && a >= 40 && !again && !easy
@@ -267,14 +264,14 @@ Nimzo-Larsen Attack|b3 e5`
       acc: loss ? Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * loss) - 3.1669)) : 100,
     };
   }
-  const booked = (path, i) => path.slice(0, i + 1).every((e) => book.has(key(e.fen)));
+  const booked = (path, i) => path.slice(0, i + 1).every((e) => book.has(positionKey(e.fen)));
   // ev[i] = analysis before move i, ev[path.length] = final position
   function rate(path, ev) {
     const W = ev.map((x) => win(x[0].cp)),
       out = [];
     let inBook = true;
     path.forEach((e, i) => {
-      inBook = inBook && book.has(key(e.fen));
+      inBook = inBook && book.has(positionKey(e.fen));
       out.push(grade(e, ev[i], ev[i + 1], path[i - 1], out[i - 1], inBook));
     });
     // Overall accuracy: volatility-weighted mean combined with harmonic mean (the Lichess method)
@@ -316,7 +313,6 @@ Nimzo-Larsen Attack|b3 e5`
     booked,
     rate,
     book,
-    key,
   };
 })();
 if (typeof module !== 'undefined') module.exports = Review;

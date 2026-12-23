@@ -1,0 +1,41 @@
+// Small chess helpers shared by the other files: piece names and values, colors, positions and moves.
+globalThis.ChessApp ??= {};
+
+ChessApp.utils = (() => {
+  const PIECE_NAMES = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
+  const PIECE_VALUES = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 99 };
+  const START_FEN = new Chess().fen();
+
+  const colorName = (color) => (color === 'w' ? 'White' : 'Black');
+  const opponent = (color) => (color === 'w' ? 'b' : 'w');
+
+  // Number shown before the move with this index: 0 -> "1.", 1 -> "1..."
+  const moveNumber = (index) => Math.floor(index / 2) + 1 + (index % 2 ? '...' : '.');
+
+  // Board, side to move and castling rights, without the move counters. Used to compare positions.
+  const positionKey = (fen) => fen.split(' ').slice(0, 3).join(' ');
+
+  // Plays a move such as "e2e4" or "e7e8n" on a Chess object. Returns null if it is not legal.
+  const applyUci = (game, uci) =>
+    game.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || 'q' });
+
+  // The same position with the given side to move, to see what attacks what
+  const withSideToMove = (fen, color) => {
+    const parts = fen.split(' ');
+    parts[1] = color;
+    parts[3] = '-';
+    return new Chess(parts.join(' '));
+  };
+
+  return {
+    PIECE_NAMES,
+    PIECE_VALUES,
+    START_FEN,
+    colorName,
+    opponent,
+    moveNumber,
+    positionKey,
+    applyUci,
+    withSideToMove,
+  };
+})();

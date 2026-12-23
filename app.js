@@ -28,11 +28,16 @@
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'),
     cap = (s) => s && s[0].toUpperCase() + s.slice(1),
     low = (s) => s[0].toLowerCase() + s.slice(1);
-  const who = (c) => (c === 'w' ? 'White' : 'Black'),
-    other = (c) => (c === 'w' ? 'b' : 'w'),
-    num = (i) => Math.floor(i / 2) + 1 + (i % 2 ? '...' : '.');
-  const key = Review.key,
-    START = new Chess().fen();
+  const {
+    PIECE_NAMES,
+    PIECE_VALUES,
+    START_FEN,
+    colorName,
+    opponent,
+    moveNumber,
+    positionKey,
+    applyUci,
+  } = ChessApp.utils;
 
   // ---------- opening library ----------
   const parse = (l) => {
@@ -67,7 +72,7 @@
   };
   const lines = [];
   for (const o of OPENINGS) {
-    o.fen = o.moves ? Review.build(o.moves.split(' ')).at(-1).fen : START;
+    o.fen = o.moves ? Review.build(o.moves.split(' ')).at(-1).fen : START_FEN;
     o.lines = o.units.flatMap((u) => u.lines);
     o.own = o.lines.filter((l) => l.side === o.side);
     o.book = new Map();
@@ -79,7 +84,7 @@
       // every move the opening teaches in each position, used to mark the quiz
       l.m.forEach((m, i) => {
         if (m.color !== l.side) return;
-        const k = l.side + key(m.before);
+        const k = l.side + positionKey(m.before);
         if (!o.book.has(k)) o.book.set(k, { l, i, ok: new Set() });
         o.book.get(k).ok.add(m.san);
       });
@@ -90,7 +95,7 @@
   for (const l of lines)
     if (l.side === 'b')
       for (const m of l.m) {
-        const k = key(m.before);
+        const k = positionKey(m.before);
         if (!tree.has(k)) tree.set(k, new Map());
         const n = tree.get(k);
         if (!n.has(m.san)) n.set(m.san, { ...m, lines: [] });
@@ -101,8 +106,8 @@
           e.marks = m.marks;
         }
       }
-  const moves = (f) => [...(tree.get(key(f))?.values() || [])],
-    taught = (e) => tree.get(key(e.before))?.get(e.san)?.text || '';
+  const moves = (f) => [...(tree.get(positionKey(f))?.values() || [])],
+    taught = (e) => tree.get(positionKey(e.before))?.get(e.san)?.text || '';
   // Names for the choices: the first level at which they differ
   const names = (opts) => {
     for (let d = 0; d < 3; d++) {
@@ -238,7 +243,7 @@
   const newGo = (o) => ({ path: [], opts: null, job: 0, wait: null, fail: null, ...o });
   // how a finished game ended, or '' while it is still going
   function ended(g) {
-    if (g.over) return who(g.over) + ' resigned';
+    if (g.over) return colorName(g.over) + ' resigned';
     const f = g.path.at(-1)?.fen;
     if (!f) return '';
     const G = new Chess(f);
@@ -246,23 +251,25 @@
     if (G.in_stalemate()) return 'Stalemate';
     if (G.insufficient_material()) return 'Not enough material';
     if (G.in_draw()) return 'Fifty-move rule';
-    const k = key(f);
-    return g.path.filter((m) => key(m.fen) === k).length + (k === key(START) ? 1 : 0) >= 3
+    const k = positionKey(f);
+    return g.path.filter((m) => positionKey(m.fen) === k).length +
+      (k === positionKey(START_FEN) ? 1 : 0) >=
+      3
       ? 'Threefold repetition'
       : '';
   }
   const winner = (g) =>
-    g.over ? other(g.over) : ended(g) === 'Checkmate' ? g.path.at(-1).color : '';
+    g.over ? opponent(g.over) : ended(g) === 'Checkmate' ? g.path.at(-1).color : '';
   const pos = () => {
     const q = cur();
     if (q) return quiz.ans ? q.l.m[q.i].fen : q.l.m[q.i].before;
     const v = view();
     if (v)
-      return v.try ? v.try.fen || v.path[v.at - 1].before : v.at ? v.path[v.at - 1].fen : START;
-    if (mode === 'white') return game.path.at(-1)?.fen || START;
+      return v.try ? v.try.fen || v.path[v.at - 1].before : v.at ? v.path[v.at - 1].fen : START_FEN;
+    if (mode === 'white') return game.path.at(-1)?.fen || START_FEN;
     if (mode === 'op' || mode === 'plans') return O.fen;
-    if (mode === 'learn' || drilling()) return ply ? L.m[ply - 1].fen : START;
-    return START;
+    if (mode === 'learn' || drilling()) return ply ? L.m[ply - 1].fen : START_FEN;
+    return START_FEN;
   };
   const target = () => {
     if (promo) return null;
@@ -525,7 +532,7 @@
           legal.includes(s) ? 'to' + (p ? ' full' : '') : '',
           t && ((hint > 0 && s === t.from) || (hint > 1 && s === t.to)) ? 'hint' : '',
         ].join(' ');
-        h += `<button class="${cl}" data-s="${s}" tabindex="${t ? 0 : -1}" aria-label="${s}${p ? ' ' + (p.color === 'w' ? 'white ' : 'black ') + { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' }[p.type] : ''}">${p ? svg(p) : ''}${bad.has(s) ? badge(bad.get(s)) : ''}${c ? '' : `<i class="r">${k}</i>`}${r < 7 ? '' : `<i class="f">${F[f]}</i>`}</button>`;
+        h += `<button class="${cl}" data-s="${s}" tabindex="${t ? 0 : -1}" aria-label="${s}${p ? ' ' + (p.color === 'w' ? 'white ' : 'black ') + PIECE_NAMES[p.type] : ''}">${p ? svg(p) : ''}${bad.has(s) ? badge(bad.get(s)) : ''}${c ? '' : `<i class="r">${k}</i>`}${r < 7 ? '' : `<i class="f">${F[f]}</i>`}</button>`;
       }
     const xy = (s) => {
       const f = F.indexOf(s[0]),
@@ -620,7 +627,6 @@
   // Player names, captured pieces and material difference
   function strips(g, flip) {
     const FULL = { p: 8, n: 2, b: 2, r: 2, q: 1 },
-      VAL = { p: 1, n: 3, b: 3, r: 5, q: 9 },
       n = { w: {}, b: {} };
     for (const row of g.fen().split(' ')[0].matchAll(/[a-z]/gi)) {
       const x = row[0],
@@ -628,17 +634,21 @@
         k = x.toLowerCase();
       n[c][k] = (n[c][k] || 0) + 1;
     }
-    const pts = (c) => Object.keys(VAL).reduce((s, k) => s + VAL[k] * (n[c][k] || 0), 0),
+    const pts = (c) => Object.keys(FULL).reduce((s, k) => s + PIECE_VALUES[k] * (n[c][k] || 0), 0),
       rn = mode === 'review' ? rv.names || {} : {},
       bot = mode === 'play' ? (play.stage === 'on' ? play.bot : opt.vs ? opt.bot : null) : null,
       me = play.stage === 'on' ? play.you : opt.side === 'b' ? 'b' : 'w';
     const strip = (c) => {
-      const foe = other(c),
+      const foe = opponent(c),
         d = pts(c) - pts(foe),
         b = bot !== null && c !== me ? BOTS[bot] : null,
-        nm = b ? `${b.name} (${b.lvl.toLowerCase()})` : bot !== null ? 'You' : rn[c] || who(c);
+        nm = b
+          ? `${b.name} (${b.lvl.toLowerCase()})`
+          : bot !== null
+            ? 'You'
+            : rn[c] || colorName(c);
       return `<div class="ava">${svg({ type: b ? b.p : 'p', color: c })}</div><div><b>${esc(nm)}</b><div class="cap">${Object.keys(
-        VAL,
+        FULL,
       )
         .map((k) => svg({ type: k, color: foe }).repeat(Math.max(0, FULL[k] - (n[foe][k] || 0))))
         .join(
@@ -724,7 +734,7 @@
         if (o.c === 'miss')
           t.push('The opponent had just slipped, and this move lets the chance go.');
         t.push(
-          who(e.color) +
+          colorName(e.color) +
             "'s winning chances fall from " +
             Math.round(o.before) +
             '% to ' +
@@ -829,11 +839,11 @@
             ev: e.ev[1][0],
             bad: BAD.includes(e.g.c),
           });
-        else say(num(j) + e.san, 'Looking at this move');
+        else say(moveNumber(j) + e.san, 'Looking at this move');
       };
       if (!last)
         say(
-          bot && play.you === 'b' ? 'Good luck' : who(turn) + ' to move',
+          bot && play.you === 'b' ? 'Good luck' : colorName(turn) + ' to move',
           bot && play.you === 'b'
             ? bot.name + ' starts.'
             : 'Play a move and I will tell you what I think of it.',
@@ -842,7 +852,7 @@
       else if (bot && last.color !== play.you && i > 0) {
         tell(i - 1, true);
         const e = last;
-        foe = `<div class="foe">${e.g ? badge(e.g.c) : ''}<div><b>${bot.name} played ${num(i)}${e.san}</b><br>${e.g ? esc(describe(play.path, i, e.g, e.ev[0], e.ev[1], showEnd)).replace(/\n/g, ' ') : 'Looking at this move'}</div></div>`;
+        foe = `<div class="foe">${e.g ? badge(e.g.c) : ''}<div><b>${bot.name} played ${moveNumber(i)}${e.san}</b><br>${e.g ? esc(describe(play.path, i, e.g, e.ev[0], e.ev[1], showEnd)).replace(/\n/g, ' ') : 'Looking at this move'}</div></div>`;
       } else tell(i, !bot || last.color === play.you);
     }
     $('extra').innerHTML =
@@ -883,7 +893,7 @@
   async function botMove() {
     const g = play,
       n = g.path.length,
-      fen = g.path.at(-1)?.fen || START;
+      fen = g.path.at(-1)?.fen || START_FEN;
     if (
       mode !== 'play' ||
       g.stage !== 'on' ||
@@ -916,7 +926,7 @@
       if (!ok()) return;
       let u = r.move;
       if (b.noise) {
-        const s = who(new Chess(fen).turn()) === 'White' ? 1 : -1,
+        const s = colorName(new Chess(fen).turn()) === 'White' ? 1 : -1,
           rnd = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(6.283 * Math.random());
         u = r
           .map((x) => [Math.max(-1500, Math.min(1500, s * x.cp)) + b.noise * rnd(), x.uci])
@@ -926,7 +936,7 @@
       if (wait > 0) await new Promise((z) => setTimeout(z, wait));
       if (!ok()) return;
       const G = new Chess(fen),
-        m = Engine.step(G, u || '');
+        m = applyUci(G, u || '');
       if (!m) throw Error('no move');
       const end = atEnd();
       g.path.push(Review.entry(fen, m, G.fen()));
@@ -995,7 +1005,7 @@
             ? w === me
               ? 'You won!'
               : 'You lost'
-            : who(w) + ' won';
+            : colorName(w) + ' won';
     el.hidden = false;
     el.innerHTML = `<button class="x" id="c-no" aria-label="Close">×</button><h2 id="card-t">${t}</h2><p class="${g.err ? 'bad' : ''}">${g.err ? esc(g.err) : (end ? end + '. ' : '') + (g.path.length > 1 ? 'See which moves were good and where the game turned.' : '')}</p>${g.path.length > 1 ? `<button class="b go big" id="c-yes">${g.err ? 'Try again' : 'Game Review'}</button>` : ''}<button class="b" id="c-new">New game</button>`;
     if (was) ($('c-yes') || $('c-new')).focus({ preventScroll: true });
@@ -1015,7 +1025,7 @@
     closeCard();
     const b = from === 'play' && g.bot !== null ? BOTS[g.bot].name : null,
       nm = b
-        ? { [g.you]: 'You', [other(g.you)]: b }
+        ? { [g.you]: 'You', [opponent(g.you)]: b }
         : from === 'white'
           ? { w: 'You', b: 'Course' }
           : null;
@@ -1104,7 +1114,7 @@
     if (t) {
       say(
         t.msg ? t.msg[0] : 'Find a better move than ' + rv.path[i].san,
-        t.msg ? t.msg[1] : 'You play ' + who(rv.path[i].color) + '. Move on the board.',
+        t.msg ? t.msg[1] : 'You play ' + colorName(rv.path[i].color) + '. Move on the board.',
         { bad: t.msg?.[2], c: t.ok ? 'best' : '' },
       );
       $('nav').innerHTML = t.ok
@@ -1132,10 +1142,10 @@
         (worst < 0
           ? 'No clear mistakes in this game.'
           : 'The biggest turning point was ' +
-            num(worst) +
+            moveNumber(worst) +
             rv.path[worst].san +
             ' by ' +
-            who(rv.path[worst].color) +
+            colorName(rv.path[worst].color) +
             '.') +
           '\nFinal position: ' +
           state(rv.ev[m][0]) +
@@ -1289,7 +1299,7 @@
           t.msg = [
             r.san + ' is not it',
             a[0].uci
-              ? who(other(e.color)) +
+              ? colorName(opponent(e.color)) +
                 ' answers ' +
                 Engine.line(fen, [a[0].uci], 1) +
                 '. ' +
@@ -1395,14 +1405,14 @@
       );
     else if (!ply)
       say(
-        dr ? `You play ${who(L.side)}` : 'Start the lesson',
+        dr ? `You play ${colorName(L.side)}` : 'Start the lesson',
         dr
           ? 'Play the moves from memory. The other side moves by itself.'
           : 'Press Next, or use the left and right arrow keys.',
       );
     else
       say(
-        num(ply - 1) + last.san,
+        moveNumber(ply - 1) + last.san,
         (last.text || (dr ? '' : 'Main-line move.')) + (t ? ' Your move.' : ''),
       );
     moveList(dr ? L.m.slice(0, ply) : L.m, ply, null, dr);
@@ -1421,7 +1431,9 @@
     const q = cur();
     head(
       q ? `Question ${quiz.n + 1} of ${quiz.q.length}` : 'Quiz result',
-      q ? `You play ${who(q.l.side)} in ${q.l.name}` : `Your best score is ${bests[O.id] || 0}`,
+      q
+        ? `You play ${colorName(q.l.side)} in ${q.l.name}`
+        : `Your best score is ${bests[O.id] || 0}`,
       'op',
     );
     if (!q) {
@@ -1445,7 +1457,7 @@
     else
       say(
         'What is the best move?',
-        (q.i ? `Your opponent just played ${num(q.i - 1)}${q.l.m[q.i - 1].san}. ` : '') +
+        (q.i ? `Your opponent just played ${moveNumber(q.i - 1)}${q.l.m[q.i - 1].san}. ` : '') +
           'Play it on the board. You get one try.',
       );
     $('nav').innerHTML = quiz.ans
@@ -1457,7 +1469,7 @@
     const c = pool().length;
     head(
       O.title,
-      `You play ${who(O.side)}. The site picks a random line and plays the other side.`,
+      `You play ${colorName(O.side)}. The site picks a random line and plays the other side.`,
       'hub',
     );
     tabs(OPTABS(), 'mix');
@@ -1531,11 +1543,11 @@
         next.length || end || last?.eng || !last
           ? ''
           : '\nThat is the end of this course line. Keep playing and Stockfish will answer.';
-    if (end) say(num(n - 1) + last.san + ', ' + low(end), last.text);
+    if (end) say(moveNumber(n - 1) + last.san + ', ' + low(end), last.text);
     else if (g.fail) say('Stockfish is not available', g.fail, { bad: true });
     else if (o)
       say(
-        `${num(n - 1)}${last.san}: Black has ${o.length} good answers`,
+        `${moveNumber(n - 1)}${last.san}: Black has ${o.length} good answers`,
         (last.text ? last.text + '\n' : '') +
           (o[0].eng
             ? 'Stockfish rates these about the same. Which one should Black play?'
@@ -1543,12 +1555,19 @@
       );
     else if (!last) say('Play any White move', 'Use the board, or pick a move below.');
     else if (mine)
-      say(num(n - 1) + last.san, g.wait ? engMsg || g.wait : last.text || 'Black is thinking');
-    else say('Black plays ' + num(n - 1) + last.san, wt + (last.text || 'Main-line move.') + tail);
+      say(
+        moveNumber(n - 1) + last.san,
+        g.wait ? engMsg || g.wait : last.text || 'Black is thinking',
+      );
+    else
+      say(
+        'Black plays ' + moveNumber(n - 1) + last.san,
+        wt + (last.text || 'Main-line move.') + tail,
+      );
     if (o) {
       const t = o[0].eng ? o.map((m) => m.score) : names(o);
       $('extra').innerHTML =
-        `<div class="opts">${o.map((m, i) => `<button data-o="${i}"><b>${num(n)}${m.san}: ${esc(t[i])}</b>${esc(m.text)}</button>`).join('')}</div>`;
+        `<div class="opts">${o.map((m, i) => `<button data-o="${i}"><b>${moveNumber(n)}${m.san}: ${esc(t[i])}</b>${esc(m.text)}</button>`).join('')}</div>`;
     } else if (next.length)
       $('extra').innerHTML =
         `<p class="cap2" style="margin-bottom:6px">White moves covered in the course</p><div class="opts small">${next.map((m) => `<button data-w="${m.san}">${m.san}</button>`).join('')}</div>`;
@@ -1735,7 +1754,7 @@
       auto();
       return true;
     }
-    const also = O.book.get(L.side + key(t.before))?.ok.has(r.san);
+    const also = O.book.get(L.side + positionKey(t.before))?.ok.has(r.san);
     if (!also) {
       errs++;
       miss++;
@@ -2257,7 +2276,7 @@
     const t = s.g.querySelector('.tip');
     t.hidden = false;
     t.textContent =
-      (s.i ? num(s.i - 1) + rv.path[s.i - 1].san + ' ' : 'Start: ') + state(rv.ev[s.i][0]);
+      (s.i ? moveNumber(s.i - 1) + rv.path[s.i - 1].san + ' ' : 'Start: ') + state(rv.ev[s.i][0]);
     t.style.left =
       Math.max(
         0,

@@ -118,31 +118,25 @@ const Engine = (() => {
     if (onLine) worker?.postMessage('stop');
   };
 
-  const TH = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' },
-    VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 99 };
+  const { PIECE_NAMES, PIECE_VALUES, colorName, opponent, applyUci, withSideToMove } =
+    ChessApp.utils;
   const score = (cp) => {
     const a = Math.abs(cp);
     if (a > 90000)
-      return (cp > 0 ? 'White' : 'Black') + (a === 100000 ? ' has won' : ` mates in ${100000 - a}`);
+      return (
+        colorName(cp > 0 ? 'w' : 'b') + (a === 100000 ? ' has won' : ` mates in ${100000 - a}`)
+      );
     return a < 30
       ? 'about equal'
-      : `${cp > 0 ? 'White' : 'Black'} is better by ${(a / 100).toFixed(1)}`;
-  };
-  const step = (g, u) => g.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || 'q' });
-  // Same position with the other side to move, to see what attacks what
-  const turn = (fen, c) => {
-    const p = fen.split(' ');
-    p[1] = c;
-    p[3] = '-';
-    return new Chess(p.join(' '));
+      : `${colorName(cp > 0 ? 'w' : 'b')} is better by ${(a / 100).toFixed(1)}`;
   };
   const hits = (fen, c, sq) =>
-    turn(fen, c)
+    withSideToMove(fen, c)
       .moves({ verbose: true })
       .filter((m) => m.captured && (!sq || m.to === sq));
   // Can the other side recapture on this square after m?
   const guarded = (fen, c, m) => {
-    const g = turn(fen, c);
+    const g = withSideToMove(fen, c);
     return (
       !!g.move({ from: m.from, to: m.to, promotion: 'q' }) &&
       g.moves({ verbose: true }).some((x) => x.to === m.to)
@@ -150,11 +144,11 @@ const Engine = (() => {
   };
   function explain(fen, uci, last) {
     const g = new Chess(fen),
-      m = step(g, uci);
+      m = applyUci(g, uci);
     if (!m) return null;
     const after = g.fen(),
       us = m.color,
-      them = us === 'w' ? 'b' : 'w',
+      them = opponent(us),
       why = [];
     if (g.in_checkmate()) return { m, after, why: ['checkmate'] };
     if (m.captured) {
@@ -162,39 +156,43 @@ const Engine = (() => {
         re = last?.captured && last.to === m.to;
       why.push(
         (re ? 'recaptures the ' : 'takes the ') +
-          TH[m.captured] +
-          (free && !re ? `, which ${them === 'w' ? 'White' : 'Black'} cannot recapture` : ''),
+          PIECE_NAMES[m.captured] +
+          (free && !re ? `, which ${colorName(them)} cannot recapture` : ''),
       );
     }
     if (g.in_check()) why.push('gives check');
     if (/[kq]/.test(m.flags))
       why.push('castles, making the king safe and bringing the rook into play');
-    if (m.promotion) why.push('promotes to a ' + TH[m.promotion]);
+    if (m.promotion) why.push('promotes to a ' + PIECE_NAMES[m.promotion]);
     const danger = hits(fen, them, m.from).some(
-      (x) => VAL[x.piece] < VAL[m.piece] || !guarded(fen, them, x),
+      (x) => PIECE_VALUES[x.piece] < PIECE_VALUES[m.piece] || !guarded(fen, them, x),
     );
     const safe = !hits(after, them, m.to).some(
-      (x) => VAL[x.piece] < VAL[m.piece] || !guarded(after, them, x),
+      (x) => PIECE_VALUES[x.piece] < PIECE_VALUES[m.piece] || !guarded(after, them, x),
     );
     if (danger && safe && !m.captured && m.piece !== 'k')
-      why.push(`moves the ${TH[m.piece]} out of danger`);
+      why.push(`moves the ${PIECE_NAMES[m.piece]} out of danger`);
     if (!g.in_check()) {
       const aim = new Map();
       for (const x of hits(after, us))
         if (
           x.from === m.to &&
           x.captured !== 'k' &&
-          (VAL[x.captured] > VAL[m.piece] || !guarded(after, us, x))
+          (PIECE_VALUES[x.captured] > PIECE_VALUES[m.piece] || !guarded(after, us, x))
         )
           aim.set(x.to, x.captured);
       if (aim.size && safe)
-        why.push('attacks ' + [...aim].map(([s, p]) => `the ${TH[p]} on ${s}`).join(' and '));
+        why.push(
+          'attacks ' + [...aim].map(([s, p]) => `the ${PIECE_NAMES[p]} on ${s}`).join(' and '),
+        );
       // our pieces that were hanging and are now protected
       const loose = (f) =>
         new Map(
           hits(f, them)
             .filter(
-              (x) => x.captured !== 'k' && (VAL[x.piece] < VAL[x.captured] || !guarded(f, them, x)),
+              (x) =>
+                x.captured !== 'k' &&
+                (PIECE_VALUES[x.piece] < PIECE_VALUES[x.captured] || !guarded(f, them, x)),
             )
             .map((x) => [x.to, x.captured]),
         );
@@ -203,16 +201,18 @@ const Engine = (() => {
           ([s]) => s !== m.from && s !== m.to && !now.has(s) && g.get(s)?.color === us,
         );
       if (saved.length)
-        why.push('protects ' + saved.map(([s, p]) => `the ${TH[p]} on ${s}`).join(' and '));
+        why.push(
+          'protects ' + saved.map(([s, p]) => `the ${PIECE_NAMES[p]} on ${s}`).join(' and '),
+        );
     }
     const home = us === 'b' ? '8' : '1';
     if ((m.piece === 'n' || m.piece === 'b') && m.from[1] === home && !m.captured)
-      why.push(`develops the ${TH[m.piece]}`);
+      why.push(`develops the ${PIECE_NAMES[m.piece]}`);
     if (m.piece === 'p' && /^[de][45]$/.test(m.to)) why.push('claims space in the center');
     if (m.piece === 'p' && !m.captured) {
       const reach = (f) => {
           const o = {};
-          for (const x of turn(f, us).moves({ verbose: true }))
+          for (const x of withSideToMove(f, us).moves({ verbose: true }))
             if (x.piece === 'b') o[x.from] = (o[x.from] || 0) + 1;
           return o;
         },
@@ -247,13 +247,13 @@ const Engine = (() => {
       o = '';
     for (const u of pv.slice(0, n)) {
       const w = g.turn() === 'w',
-        m = step(g, u);
+        m = applyUci(g, u);
       if (!m) break;
       o += (w ? `${no}.` : o ? '' : `${no}...`) + m.san + ' ';
       if (!w) no++;
     }
     return o.trim();
   }
-  return { load, analyse, stop, score, explain, line, step };
+  return { load, analyse, stop, score, explain, line };
 })();
 if (typeof module !== 'undefined') module.exports = Engine;
