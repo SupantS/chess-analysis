@@ -70,6 +70,7 @@ ChessApp.utils = (() => {
     return times >= 3 ? 'Threefold repetition' : '';
   }
 
+  const capitalize = (text) => text && text[0].toUpperCase() + text.slice(1);
   // Makes text safe to put into HTML
   const escapeHtml = (text) =>
     String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
@@ -87,6 +88,7 @@ ChessApp.utils = (() => {
     createMoveRecord,
     buildPath,
     findEnding,
+    capitalize,
     escapeHtml,
   };
 })();

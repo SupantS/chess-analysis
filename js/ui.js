@@ -95,12 +95,26 @@ ChessApp.ui = (() => {
     list.scrollTop = shown ? shown.offsetTop - list.offsetTop - 50 : 0;
   }
 
-  // What the current screen needs between the message and the moves
+  // What the current screen needs between the message and the moves. Returns the element with the content.
   function showContent(html) {
     $('extra').innerHTML = html;
+    return $('extra');
+  }
+  // Drawing replaces the content, so the control the user was on gets the focus back
+  function focusContent(selector, options) {
+    $('extra').querySelector(selector)?.focus(options);
   }
   function showButtons(html) {
     $('nav').innerHTML = html;
+  }
+
+  function scrollToTop() {
+    $('body').scrollTop = 0;
+  }
+  function keepScroll(redraw) {
+    const top = $('body').scrollTop;
+    redraw();
+    $('body').scrollTop = top;
   }
 
   function showPromotion() {
@@ -181,7 +195,7 @@ ChessApp.ui = (() => {
   // ---------- what the user does ----------
 
   // handlers: openSection(name), goBack(to), openTab(name), press(buttonId, button), goToMove(number),
-  // reviewGame(), closeCard(), newGame(), canStep(), step(by)
+  // useContent(event): events of what showContent() added, reviewGame(), closeCard(), newGame(), canStep(), step(by)
   function bind(handlers) {
     document.querySelector('.side').addEventListener('click', (event) => {
       const link = event.target.closest('a[id]');
@@ -198,6 +212,8 @@ ChessApp.ui = (() => {
       const clicked = event.target.closest('button');
       if (clicked) handlers.press(clicked.id, clicked);
     });
+    for (const type of ['click', 'input', 'change', 'pointermove', 'pointerout'])
+      $('extra').addEventListener(type, handlers.useContent);
     $('moves').addEventListener('click', (event) => {
       const number = event.target.closest('[data-p]')?.dataset.p;
       if (number) handlers.goToMove(+number);
@@ -231,6 +247,9 @@ ChessApp.ui = (() => {
     showMessage,
     showMoves,
     showContent,
+    focusContent,
+    scrollToTop,
+    keepScroll,
     showButtons,
     showPromotion,
     showSaveProblem,
