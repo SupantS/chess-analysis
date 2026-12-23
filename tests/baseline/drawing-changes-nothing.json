@@ -1,0 +1,148 @@
+{
+ "steps": [
+  {
+   "label": "opponents",
+   "value": "nothing changed"
+  },
+  {
+   "label": "game started",
+   "value": "changed: page"
+  },
+  {
+   "label": "after a reply",
+   "value": "nothing changed"
+  },
+  {
+   "label": "hint shown",
+   "value": "nothing changed"
+  },
+  {
+   "label": "piece selected",
+   "value": "nothing changed"
+  },
+  {
+   "label": "computer thinking",
+   "value": "nothing changed"
+  },
+  {
+   "label": "thinking ended",
+   "value": "nothing changed"
+  },
+  {
+   "label": "looking back",
+   "value": "nothing changed"
+  },
+  {
+   "label": "two players",
+   "value": "nothing changed"
+  },
+  {
+   "label": "card open",
+   "value": "nothing changed"
+  },
+  {
+   "label": "review summary",
+   "value": "nothing changed"
+  },
+  {
+   "label": "review move",
+   "value": "nothing changed"
+  },
+  {
+   "label": "back in the game",
+   "value": "nothing changed"
+  },
+  {
+   "label": "promotion open",
+   "value": "nothing changed"
+  },
+  {
+   "label": "review form",
+   "value": "nothing changed"
+  },
+  {
+   "label": "key moment",
+   "value": "nothing changed"
+  },
+  {
+   "label": "retry",
+   "value": "nothing changed"
+  },
+  {
+   "label": "retry hint",
+   "value": "nothing changed"
+  },
+  {
+   "label": "own review",
+   "value": "nothing changed"
+  },
+  {
+   "label": "openings",
+   "value": "nothing changed"
+  },
+  {
+   "label": "lesson list",
+   "value": "nothing changed"
+  },
+  {
+   "label": "plans",
+   "value": "nothing changed"
+  },
+  {
+   "label": "quiz",
+   "value": "nothing changed"
+  },
+  {
+   "label": "mix",
+   "value": "nothing changed"
+  },
+  {
+   "label": "white",
+   "value": "nothing changed"
+  },
+  {
+   "label": "explore, Stockfish answered",
+   "value": "nothing changed"
+  },
+  {
+   "label": "quiz answer",
+   "value": "nothing changed"
+  },
+  {
+   "label": "random round",
+   "value": "nothing changed"
+  },
+  {
+   "label": "lesson",
+   "value": "nothing changed"
+  },
+  {
+   "label": "lesson move",
+   "value": "nothing changed"
+  },
+  {
+   "label": "practice",
+   "value": "nothing changed"
+  },
+  {
+   "label": "practice hint",
+   "value": "nothing changed"
+  },
+  {
+   "label": "after reload",
+   "value": "nothing changed"
+  },
+  {
+   "label": "the check itself notices a change",
+   "value": "changed: timers, page / changed: state"
+  }
+ ],
+ "errors": [
+  "console: no network for the test",
+  "console: no network for the test",
+  "console: no network for the test"
+ ],
+ "engine": [
+  "fetch engine/stockfish.wasm"
+ ]
+}

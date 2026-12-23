@@ -23,6 +23,71 @@
     realError(...a);
   };
   T.sleep = sleep;
+  // app.js hands draw() to the loading listener; keep it, so that a test can call it alone
+  globalThis.ChessApp = {};
+  let analysis;
+  Object.defineProperty(ChessApp, 'analysis', {
+    get: () => analysis,
+    set(module) {
+      const listen = module.onLoadingProgress;
+      module.onLoadingProgress = (draw) => {
+        T.draw = draw;
+        listen(draw);
+      };
+      analysis = module;
+    },
+  });
+  // All of the state as text. Objects get a number the first time, because lessons and openings refer to each other.
+  function stateText() {
+    const ids = new Map();
+    const values = Object.entries(ChessApp.state).filter(
+      ([, value]) => typeof value !== 'function',
+    );
+    return JSON.stringify(Object.fromEntries(values), (key, value) => {
+      if (typeof value !== 'object' || !value) return value;
+      if (ids.has(value)) return '#' + ids.get(value);
+      ids.set(value, ids.size);
+      if (value instanceof Map) return { map: [...value] };
+      if (value instanceof Set) return { set: [...value] };
+      return value;
+    });
+  }
+  // Calls draw() alone and lists everything it touched besides the page
+  T.drawEffects = () => {
+    const look = () => ({
+      state: stateText(),
+      engine: T.log.length,
+      workers: T.workers.length,
+      saved: localStorage.getItem('sicilian'),
+      address: location.href,
+      timers: T.timers,
+    });
+    const page = () =>
+      [
+        'board',
+        'ev',
+        'p-top',
+        'p-bot',
+        'name',
+        'goal',
+        'tabs',
+        'say',
+        'extra',
+        'moves',
+        'nav',
+        'card',
+      ]
+        .map((id) => $('#' + id).outerHTML)
+        .join('\n');
+    const before = look(),
+      html = page();
+    T.draw();
+    T.draw();
+    const after = look();
+    const changed = Object.keys(before).filter((k) => before[k] !== after[k]);
+    if (page() !== html) changed.push('page');
+    return changed.length ? 'changed: ' + changed.join(', ') : 'nothing changed';
+  };
   // Makes the browser refuse access to Local Storage, as it does when site data is blocked
   T.blockStorage = () =>
     Object.defineProperty(window, 'localStorage', {
@@ -70,6 +135,7 @@
       return due.map(([, t]) => t.ms);
     };
     window.setTimeout = (fn, ms = 0, ...args) => {
+      T.timers = (T.timers || 0) + 1;
       if (ms >= 3000) {
         const id = realTimeout(fn, ms, ...args);
         longTimers.set(id, { fn, ms });

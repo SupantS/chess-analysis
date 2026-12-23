@@ -30,6 +30,138 @@ const countWorkers = () => ({
 });
 
 module.exports = {
+  // draw() may only change the page: it is called alone on every kind of screen
+  'drawing-changes-nothing': {
+    async run(p) {
+      const check = async (label) => p.note(label, await p.run(() => __T.drawEffects()));
+      const fresh = async () => {
+        await p.run(() => localStorage.clear());
+        await p.reload();
+      };
+      await p.open();
+      await check('opponents');
+      await p.click('#pstart');
+      await check('game started');
+      await p.move('e2e4');
+      await check('after a reply');
+      await p.click('#phint');
+      await check('hint shown');
+      await p.run(() => {
+        __T.hold = true;
+        __T.tap('d2');
+      });
+      await check('piece selected');
+      await p.run(async () => {
+        __T.tap('d4');
+        await __T.sleep(40);
+      });
+      await check('computer thinking');
+      await p.run(() => {
+        __T.hold = false;
+        ChessApp.engine.stop();
+      });
+      await p.settle();
+      await check('thinking ended');
+      await p.click('#xprev');
+      await check('looking back');
+      await fresh();
+      await twoPlayers(p, '#o-hint', '#o-flip');
+      await p.move('e2e4 e7e5 f1c4');
+      await check('two players');
+      await p.click('#finish');
+      await check('card open');
+      await p.click('#c-yes');
+      await check('review summary');
+      await p.click('#vnext');
+      await check('review move');
+      await p.click('#back');
+      await check('back in the game');
+      await fresh();
+      await twoPlayers(p);
+      await p.move('a2a4 b7b5 a4b5 a7a6 b5a6 c8b7 a6b7 h7h6');
+      await p.run(() => {
+        __T.tap('b7');
+        __T.tap('a8');
+      });
+      await check('promotion open');
+      await p.click('[data-q=""]');
+      await p.go('review');
+      await check('review form');
+      await review(p, OPERA);
+      await p.click('#rvkey');
+      await check('key moment');
+      if (await p.run(() => !!document.querySelector('#rvtry'))) {
+        await p.click('#rvtry');
+        await check('retry');
+        await p.click('#hint');
+        await check('retry hint');
+      }
+      await p.run(() => {
+        document.querySelector('#s-review').click();
+      });
+      await p.settle();
+      await check('own review');
+      await p.go('openings');
+      await check('openings');
+      await p.go('openings');
+      await p.go('sicilian');
+      await check('lesson list');
+      for (const tab of ['plans', 'quiz', 'mix', 'white']) {
+        await p.go('openings');
+        await p.go('sicilian');
+        await p.click(`[data-tab=${tab}]`);
+        await check(tab);
+      }
+      await p.move('h2h4');
+      await check('explore, Stockfish answered');
+      await p.go('openings');
+      await p.go('sicilian');
+      await p.click('[data-tab=quiz]');
+      await p.click('#qs');
+      await check('quiz answer');
+      await p.go('openings');
+      await p.go('sicilian');
+      await p.click('[data-tab=mix]');
+      await p.click('#mixgo');
+      await check('random round');
+      await p.go('open-sicilian');
+      await check('lesson');
+      await p.click('#vnext');
+      await check('lesson move');
+      await p.click('[data-tab=drill]');
+      await check('practice');
+      await p.click('#hint');
+      await check('practice hint');
+      await p.run(() => {
+        __T.fail = 'fetch';
+      });
+      await p.reload();
+      await p.run(() => {
+        __T.fail = 'fetch';
+      });
+      await p.go('play');
+      await check('after reload');
+      p.note(
+        'the check itself notices a change',
+        await p.run(() => {
+          const draw = __T.draw;
+          __T.draw = () => {
+            draw();
+            ChessApp.state.setMoveText({}, '');
+            ChessApp.state.setOption('hint', !ChessApp.state.options.hint);
+            setTimeout(() => {});
+          };
+          return (
+            __T.drawEffects() +
+            ' / ' +
+            (ChessApp.state.setOption('hint', true),
+            (__T.draw = () => ChessApp.state.setOption('hint', false)),
+            __T.drawEffects())
+          );
+        }),
+      );
+    },
+  },
   'play-setup': {
     async run(p) {
       await p.open();
