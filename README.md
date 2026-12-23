@@ -70,8 +70,8 @@ The files are loaded in the order below by `index.html`. A file only uses files 
 | --------------------- | --------------------------------------------------------------------------------------------- |
 | `chess.min.js`        | Chess rules (third party)                                                                     |
 | `js/chess-utils.js`   | Shared chess constants and helpers                                                            |
-| `course.js`           | Lesson content                                                                                |
-| `library.js`          | List of openings                                                                              |
+| `data/course.js`      | Lesson content                                                                                |
+| `data/library.js`     | List of openings                                                                              |
 | `js/engine.js`        | Loads Stockfish, sends it positions, and restarts it if it stops answering                    |
 | `js/explain.js`       | Turns moves and scores into plain English                                                     |
 | `js/opening-book.js`  | Opening names and known positions                                                             |
@@ -98,7 +98,7 @@ Drawing never changes the state or starts the engine. The three modes do not cal
 
 ### Adding an opening
 
-Write the lessons in a new file with the same format as `course.js`, load it in `index.html` before `library.js`, and add an entry to `OPENINGS` in `library.js`.
+Write the lessons in a new file with the same format as `data/course.js`, load it in `index.html` before `data/library.js`, and add an entry to `OPENINGS` in `data/library.js`.
 
 ## Tests
 

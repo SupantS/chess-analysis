@@ -25,7 +25,7 @@ function fakeStorage(content = {}) {
 function start(localStorage = fakeStorage()) {
   const files = [
     'chess.min.js',
-    'course.js',
+    'data/course.js',
     'js/chess-utils.js',
     'js/engine.js',
     'js/explain.js',

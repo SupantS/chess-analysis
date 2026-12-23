@@ -1,4 +1,4 @@
-// The opening library. To add an opening: write its lessons in a new file (same format as course.js),
+// The opening library. To add an opening: write its lessons in a new file (same format as course.js in this folder),
 // load that file in index.html before this one, and add an entry here. Lesson ids must be unique across all openings.
 const OPENINGS = [
   {
