@@ -1,6 +1,7 @@
 // node tests/unit.js   Fast tests of the saved data and the state, without a browser.
 const fs = require('fs'),
   path = require('path'),
+  crypto = require('crypto'),
   assert = require('assert');
 const i = process.argv.indexOf('--root'),
   root = i < 0 ? path.join(__dirname, '..') : process.argv[i + 1];
@@ -364,7 +365,7 @@ const tests = {
     }
   },
   'every file only needs files that are loaded before it, so no two depend on each other'() {
-    const scripts = [...read('index.html').matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
+    const scripts = [...read('index.html').matchAll(/<script src="([^"?]+)/g)].map((m) => m[1]);
     const local = fs.readdirSync(path.join(root, 'js')).map((name) => 'js/' + name);
     assert.deepEqual(
       scripts.filter((file) => file.startsWith('js/')).sort(),
@@ -455,6 +456,18 @@ const tests = {
       );
       assert(!/localStorage/.test(code), file + ' uses Local Storage directly');
     }
+  },
+  // Browsers keep old files. The version makes them load all files of one release together.
+  'index.html has the version of the current files'() {
+    const links = [
+      ...read('index.html').matchAll(/(?:src|href)="([^":?]+\.(?:js|css))(?:\?v=(\w+))?"/g),
+    ];
+    const hash = crypto.createHash('sha256');
+    for (const [, file] of links) hash.update(read(file));
+    const version = hash.digest('hex').slice(0, 8);
+    assert(links.length > 15);
+    for (const [, file, found] of links)
+      assert.equal(found, version, `${file}: write ?v=${version} after every file in index.html`);
   },
 };
 (async () => {

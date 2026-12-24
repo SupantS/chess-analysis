@@ -100,6 +100,10 @@ Drawing never changes the state or starts the engine. The three modes do not cal
 
 Write the lessons in a new file with the same format as `data/course.js`, load it in `index.html` before `data/library.js`, and add an entry to `OPENINGS` in `data/library.js`.
 
+### File versions
+
+The scripts and the stylesheet in `index.html` end in `?v=...`, so that a browser never mixes old and new files. After changing any of them, run `node tests/unit.js`: it fails and names the new version to write there.
+
 ## Tests
 
 The tests need [Node.js](https://nodejs.org/) (developed with version 22). The two browser suites also need Chrome or Edge. If the browser is not found, set `CHROME_PATH` to its executable.
