@@ -50,7 +50,8 @@ ChessApp.modes.play = (app) => {
     const color = game.turn();
     if (game.game_over()) return null;
     if (play.bot !== null && (!state.isAtEnd() || color !== play.you)) return null;
-    return { color, from: state.hintMove.slice(0, 2), to: state.hintMove.slice(2, 4) };
+    const [best = ''] = state.hintMoves;
+    return { color, from: best.slice(0, 2), to: best.slice(2, 4) };
   }
 
   function view() {
@@ -65,7 +66,9 @@ ChessApp.modes.play = (app) => {
     }
     const hasBar = play.stage === 'on' && options.bar;
     const score = hasBar ? analysis.knownResult(position())?.[0] || null : undefined;
-    return { last, flip: play.flip, grades, players: players(), score };
+    // One move is shown by its two squares; several also need arrows
+    const marks = state.hintMoves.length > 1 ? state.hintMoves : [];
+    return { last, flip: play.flip, grades, players: players(), score, marks };
   }
 
   // Names of you and the computer, or nothing for two players
@@ -158,6 +161,19 @@ ChessApp.modes.play = (app) => {
         )
       : '');
 
+  function hintHtml(last) {
+    const moves = state.hintMoves.map((uci) => {
+      const reasons = explainMove(position(), uci, last?.move)?.reasons.join(', ') || '';
+      return `${escapeHtml(formatLine(position(), [uci], 1))}. ${escapeHtml(capitalize(reasons))}.`;
+    });
+    if (!moves.length) return '';
+    const text =
+      moves.length > 1
+        ? 'Hint: these moves are about equally good.<br>' + moves.join('<br>')
+        : 'Hint: ' + moves[0];
+    return `<p class="cap2" style="margin-top:8px">${text}</p>`;
+  }
+
   function playPanel(last) {
     if (state.play.stage === 'setup') {
       showHeader(
@@ -249,13 +265,7 @@ ChessApp.modes.play = (app) => {
         reply = `<div class="foe">${record.grade ? gradeBadge(record.grade.name) : ''}<div><b>${bot.name} played ${moveNumber(index)}${record.san}</b><br>${record.grade ? escapeHtml(app.describeMove(state.play.path, index, record.grade, record.analyses[0], record.analyses[1], showEnd)).replace(/\n/g, ' ') : 'Looking at this move'}</div></div>`;
       } else tell(index, !bot || last.color === state.play.you);
     }
-    showContent(
-      reply +
-        (state.hintMove && state.hintLevel
-          ? `<p class="cap2" style="margin-top:8px">Hint: ${escapeHtml(formatLine(position(), [state.hintMove], 1))}. ${escapeHtml(capitalize(explainMove(position(), state.hintMove, last?.move)?.reasons.join(', ') || ''))}.</p>`
-          : '') +
-        `<div>${switches()}</div>`,
-    );
+    showContent(reply + hintHtml(last) + `<div>${switches()}</div>`);
     showMoves(
       state.play.path,
       state.play.at,
@@ -446,8 +456,17 @@ ChessApp.modes.play = (app) => {
       try {
         const lines = await analysis.analysePosition(fen);
         if (lines && isShown(game) && position() === fen && app.target()) {
-          state.showHint(lines[0].uci);
+          const best = lines[0].uci;
+          state.showHint([best]);
           app.refresh();
+          const session = analysis.currentSession();
+          const isWanted = () =>
+            analysis.isCurrent(session) && isShown(game) && position() === fen && !!state.hintLevel;
+          const moves = await analysis.findSimilarMoves(fen, best, isWanted);
+          if (moves.length > 1 && isWanted()) {
+            state.showHint(moves);
+            app.refresh();
+          }
         }
       } catch (error) {
         console.error(error);

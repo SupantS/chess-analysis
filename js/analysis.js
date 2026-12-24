@@ -6,6 +6,9 @@ ChessApp.analysis = (() => {
   const { engine, review } = ChessApp;
   const DEFAULT_TIME = 350;
   const LONGER_TIME = 1300; // for a second look when two results disagree
+  const HINT_TIME = 600;
+  const HINT_MOVES = 3; // most moves in one hint
+  const SIMILAR_SCORE = 25; // moves this close (in 1/100 pawn) count as about equally good
   const CACHE_LIMIT = 600;
   const ENGINE_BYTES = 7295411; // size of stockfish.wasm, for the loading percentage
 
@@ -96,10 +99,25 @@ ChessApp.analysis = (() => {
     return [before, after];
   }
 
+  // The best move and up to two others that are about as good, as UCI text. [] if nobody wants them any more.
+  // best comes from analysePosition(), which also grades the moves, so that hint and grade agree.
+  async function findSimilarMoves(fen, best, isWanted) {
+    const lines = await engine.analyse(fen, HINT_TIME, HINT_MOVES, isWanted);
+    if (!lines.length || !isWanted()) return [];
+    const top = lines[0].cp;
+    const isMate = (cp) => Math.abs(cp) > 90000;
+    const isSimilar = ({ cp }) =>
+      isMate(top) || isMate(cp) ? cp === top : Math.abs(cp - top) <= SIMILAR_SCORE;
+    const moves = lines.filter(isSimilar).map((line) => line.uci);
+    // This search may see best differently. Then nothing can be called as good as best.
+    return moves.includes(best) ? [best, ...moves.filter((uci) => uci !== best)] : [best];
+  }
+
   return {
     prepare,
     analysePosition,
     analyseMove,
+    findSimilarMoves,
     analyse: engine.analyse, // for searches with their own time, strength or number of moves
     knownResult: (fen) => review.finishedScore(fen) || cache.get(fen)?.result || null,
     isPending: (fen) => cache.has(fen) && !cache.get(fen).result,

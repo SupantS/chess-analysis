@@ -63,7 +63,7 @@ ChessApp.state = (() => {
     selected: null, // square of the picked piece
     promotion: null, // [from, to] while the user chooses a piece
     hintLevel: 0, // 0 none, 1 shows the piece, 2 also the target square
-    hintMove: '',
+    hintMoves: [], // shown on Play: the best move first, then moves about as good
     cardOpen: false, // the "game finished" card was opened by the user
     cardClosedFor: '', // key of the game whose card was closed
 
@@ -99,7 +99,7 @@ ChessApp.state = (() => {
     data.selected = data.promotion = data.feedback = null;
     data.cardOpen = false;
     data.hintLevel = data.wrongTries = 0;
-    data.hintMove = '';
+    data.hintMoves = [];
   }
 
   const allowGradingAgain = () => {
@@ -268,12 +268,12 @@ ChessApp.state = (() => {
     game.fail = '';
   }
 
-  function showHint(uci) {
-    data.hintMove = uci;
+  function showHint(moves) {
+    data.hintMoves = moves;
     data.hintLevel = 2;
   }
   function hideHint() {
-    data.hintMove = '';
+    data.hintMoves = [];
     data.hintLevel = 0;
   }
 

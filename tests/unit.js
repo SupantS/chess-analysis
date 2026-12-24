@@ -45,7 +45,7 @@ function start(localStorage = fakeStorage()) {
       files.map(read).join('\n;\n') +
       '\n;globalThis.Chess = Chess; globalThis.COURSE = COURSE;',
   )(undefined, undefined, scope, localStorage);
-  const { state, storage, utils } = scope.ChessApp;
+  const { state, storage, utils, engine, analysis } = scope.ChessApp;
   const lessons = scope.COURSE.flatMap((u) => u.lines).map((l) => ({
     ...l,
     moves: utils.buildPath(
@@ -76,7 +76,7 @@ function start(localStorage = fakeStorage()) {
     }
   };
   const sans = () => state.play.path.map((m) => m.san).join(' ');
-  return { state, storage, utils, lessons, play, sans, localStorage };
+  return { state, storage, utils, engine, analysis, lessons, play, sans, localStorage };
 }
 const twoPlayers = (app) => {
   app.state.choosePlayers(false);
@@ -84,6 +84,29 @@ const twoPlayers = (app) => {
 };
 
 const tests = {
+  async 'a hint names only moves about as good as the best'() {
+    const { engine, analysis } = start();
+    const hint = (best, scores, isWanted = () => true) => {
+      engine.analyse = async (fen, ms, multi) => {
+        assert.equal(multi, 3);
+        return Object.entries(scores).map(([uci, cp]) => ({ uci, cp }));
+      };
+      return analysis.findSimilarMoves('', best, isWanted);
+    };
+    assert.deepEqual(await hint('a', { a: 40, b: 15, c: 14 }), ['a', 'b']);
+    assert.deepEqual(await hint('a', { a: -40, b: -15, c: -14 }), ['a', 'b']); // Black to move
+    assert.deepEqual(await hint('b', { a: 40, b: 38, c: 36 }), ['b', 'a', 'c']);
+    assert.deepEqual(await hint('a', { a: 300, b: 20 }), ['a']);
+    // a forced mate is only as good as an equally short one
+    assert.deepEqual(await hint('a', { a: 99999, b: 99999, c: 99997 }), ['a', 'b']);
+    assert.deepEqual(await hint('a', { a: 99999, b: 2000 }), ['a']);
+    // the search sees the best move differently: nothing is as good as it
+    assert.deepEqual(await hint('x', { a: 40, b: 38, c: 36 }), ['x']);
+    assert.deepEqual(await hint('c', { a: 90, b: 88, c: 10 }), ['c']);
+    // the user has moved on, or the search was stopped
+    assert.deepEqual(await hint('a', { a: 40, b: 38 }, () => false), []);
+    assert.deepEqual(await hint('a', {}), []);
+  },
   'saves and loads everything'() {
     const a = start();
     twoPlayers(a);
@@ -434,14 +457,16 @@ const tests = {
     }
   },
 };
-let failed = 0;
-for (const [name, test] of Object.entries(tests))
-  try {
-    test();
-    console.log('ok   ' + name);
-  } catch (e) {
-    failed++;
-    console.log(`FAIL ${name}\n    ${e.message}`);
-  }
-console.log(failed ? `\n${failed} failed` : `\nAll ${Object.keys(tests).length} unit tests pass`);
-process.exit(failed ? 1 : 0);
+(async () => {
+  let failed = 0;
+  for (const [name, test] of Object.entries(tests))
+    try {
+      await test();
+      console.log('ok   ' + name);
+    } catch (e) {
+      failed++;
+      console.log(`FAIL ${name}\n    ${e.message}`);
+    }
+  console.log(failed ? `\n${failed} failed` : `\nAll ${Object.keys(tests).length} unit tests pass`);
+  process.exit(failed ? 1 : 0);
+})();
