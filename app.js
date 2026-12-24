@@ -251,6 +251,8 @@
       marks: marks || [],
       markColor: markColor || '#e08a00',
     });
+    const { promotion } = state;
+    boardView.showPromotion(promotion && { to: promotion[1], color: game.turn(), flip: !!flip });
     boardView.showPlayers(game, flip, { w: player('w'), b: player('b') });
     if (score) boardView.showEvaluation(score, flip);
     else if (score === null) boardView.keepEvaluation(flip);
@@ -312,6 +314,13 @@
     refresh();
   }
 
+  // The user chose a piece for the pawn, or '' to take the move back
+  function promote(piece) {
+    const [from, to] = state.takePromotion();
+    if (piece) tryMove(from, to, piece);
+    else refresh();
+  }
+
   function unselect() {
     state.select(null);
     refresh();
@@ -322,6 +331,7 @@
     isSelected: (square) => state.selected === square,
     pick,
     unselect,
+    promote,
     // to is undefined when the piece was dropped outside the board
     drop(from, to) {
       if (!to || !tryMove(from, to)) unselect();
@@ -378,17 +388,6 @@
     greview: modes.review.reviewPlayedGame,
   };
 
-  // Returns true if the event was the choice of a piece for a promotion
-  function choosePromotion(event) {
-    const choice = event.type === 'click' && event.target.closest('[data-q]');
-    if (!choice) return false;
-    const [from, to] = state.takePromotion();
-    const piece = choice.dataset.q;
-    if (piece) tryMove(from, to, piece);
-    else refresh();
-    return true;
-  }
-
   ui.bind({
     openSection(name) {
       if (name === 'review') modes.review.showOwnReview();
@@ -401,7 +400,9 @@
     openTab: (name) => currentMode().tabs[name](),
     press: (id, button) => (currentMode().actions[id] || sharedActions[id])?.(button),
     useContent(event) {
-      if (!choosePromotion(event)) currentMode().content[event.type]?.(event);
+      const choice = event.type === 'click' && event.target.closest('[data-q]');
+      if (choice) promote(choice.dataset.q);
+      else currentMode().content[event.type]?.(event);
     },
     goToMove: goTo,
     reviewGame: modes.review.reviewPlayedGame,

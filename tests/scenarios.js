@@ -214,6 +214,63 @@ module.exports = {
       await p.snap('queen, and the reply');
     },
   },
+  // The choice must be on the board itself: on a phone the panel is out of sight
+  'promotion-on-board': {
+    options: {
+      size: [390, 800],
+      saved: { play: { m: ['a4', 'b5', 'axb5', 'a6', 'bxa6', 'Bb7', 'axb7', 'h6'], on: true } },
+    },
+    async run(p) {
+      const choice = () =>
+        p.run(() =>
+          [...document.querySelectorAll('#promotion button')].map((button) => {
+            const { x, y, width, height } = button.getBoundingClientRect();
+            const shown = document.elementFromPoint(x + width / 2, y + height / 2);
+            const square = [...document.querySelectorAll('#board button')].find((s) => {
+              const box = s.getBoundingClientRect();
+              return Math.abs(box.x - x) < 1 && Math.abs(box.y - y) < 1;
+            });
+            const visible = button.contains(shown) ? 'visible' : 'NOT VISIBLE';
+            return `${button.ariaLabel} on ${square?.dataset.s}, ${visible}`;
+          }),
+        );
+      const click = async (square) => {
+        await p.mouse('mousePressed', square);
+        await p.mouse('mouseReleased', square);
+        await p.settle();
+      };
+      await p.open();
+      await click('b7');
+      await click('a8'); // this same click must not choose the queen
+      p.note('choice after a click', await choice());
+      await click('e4');
+      p.note('cancelled beside the choice', await choice());
+      await p.snap('cancelled');
+      await p.mouse('mousePressed', 'b7');
+      await p.mouse('mouseMoved', 'a8');
+      await p.mouse('mouseReleased', 'a8');
+      await p.settle();
+      p.note('choice after a drop', await choice());
+      await click('a5');
+      await p.snap('knight');
+      await p.click('#pundo');
+      await p.click('#xflip');
+      await click('b7');
+      await click('a8');
+      p.note('choice on the turned board', await choice());
+      await p.click('#xprev');
+      p.note('closed by stepping back', await choice());
+      await review(p, '1. a4 b5 2. axb5 a6 3. bxa6 Bb7 4. axb7 h6 5. h3 h5');
+      await p.click('#rvkey');
+      await p.click('[data-p="9"]');
+      await p.click('#rvtry');
+      await click('b7');
+      await click('a8');
+      p.note('choice while retrying a move', await choice());
+      await click('a7');
+      await p.snap('retried with a rook');
+    },
+  },
   'computer-white': {
     async run(p) {
       await p.open();

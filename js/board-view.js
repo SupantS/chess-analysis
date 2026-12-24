@@ -3,7 +3,7 @@
 globalThis.ChessApp ??= {};
 
 ChessApp.boardView = (() => {
-  const { PIECE_NAMES, PIECE_VALUES, opponent, escapeHtml } = ChessApp.utils;
+  const { PIECE_NAMES, PIECE_VALUES, opponent, escapeHtml, capitalize } = ChessApp.utils;
   const { describeScore } = ChessApp.explain;
   const { winChance } = ChessApp.review;
   const $ = (id) => document.getElementById(id);
@@ -179,6 +179,31 @@ ChessApp.boardView = (() => {
     skipAnimation = false;
   }
 
+  // ---------- promotion ----------
+
+  let promotionKey = ''; // what the shown choice is for, '' while hidden
+
+  // The pieces to choose from, starting on the square the pawn moves to. choice: {to, color, flip} or null
+  function showPromotion(choice) {
+    const box = $('promotion');
+    const key = choice ? Object.values(choice).join() : '';
+    if (key === promotionKey) return; // drawing again must not replace a button that is being pressed
+    promotionKey = key;
+    box.hidden = !choice;
+    box.innerHTML = '';
+    if (!choice) return;
+    const [x, y] = centerOf(choice.to, choice.flip);
+    const column = Math.ceil(x);
+    const cell = (index) => `grid-area:${y < 4 ? index + 1 : 8 - index}/${column}`;
+    box.innerHTML =
+      ['q', 'r', 'b', 'n']
+        .map(
+          (type, index) =>
+            `<button data-q="${type}" style="${cell(index)}" aria-label="${capitalize(PIECE_NAMES[type])}">${pieceSvg({ type, color: choice.color })}</button>`,
+        )
+        .join('') + `<button data-q="" style="${cell(4)}" aria-label="Cancel">×</button>`;
+  }
+
   // ---------- players ----------
 
   // Names, captured pieces and the difference in material. players: {w, b}, each {name, piece, thinking}
@@ -242,7 +267,8 @@ ChessApp.boardView = (() => {
 
   // ---------- moving pieces ----------
 
-  // handlers: canMove(), isSelected(square), pick(square), unselect(), drop(from, to)
+  // handlers: canMove(), isSelected(square), pick(square), unselect(), drop(from, to),
+  // promote(piece): the chosen piece, or '' to cancel
   function bind(handlers) {
     const board = $('board');
     let dragging = null; // {square, wasSelected} while a piece is held
@@ -317,6 +343,15 @@ ChessApp.boardView = (() => {
       const square = event.target.closest('button')?.dataset.s;
       if (square) handlers.pick(square);
     });
+
+    // The press that moved the pawn may end on the choice that has just appeared. It must not choose a piece.
+    const choice = $('promotion');
+    let pressed = false;
+    addEventListener('pointerdown', (event) => (pressed = choice.contains(event.target)), true);
+    choice.addEventListener('click', (event) => {
+      if (event.detail !== 0 && !pressed) return;
+      handlers.promote(event.target.closest('button')?.dataset.q || ''); // next to the pieces: cancel
+    });
   }
 
   return {
@@ -326,6 +361,7 @@ ChessApp.boardView = (() => {
     gradeBadge,
     shortScore,
     showBoard,
+    showPromotion,
     showPlayers,
     showEvaluation,
     keepEvaluation,
